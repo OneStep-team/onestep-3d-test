@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cellIndex, createTerrain, SIZE } from './Terrain'
 import { createWalk } from './Walk'
+import { createVillage } from './Village'
 
 export type Cell = { x: number; z: number }
 
@@ -11,7 +12,19 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   const { terrain, ground, cursor, grid } = createTerrain()
   const sun = new THREE.DirectionalLight(0xffedd1, 1.7)
   sun.position.set(22, 40, 16)
-  scene.add(new THREE.HemisphereLight(0xfffaff, 0xffddbf, 1.8), sun, terrain)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { left:-39,right:39,top:39,bottom:-39,far:100 })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.normalBias = .04
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
+  grid.position.y = .068
+  grid.visible = false
+  const village = createVillage()
+  scene.add(new THREE.HemisphereLight(0xfffaff, 0xffddbf, 1.8), sun, terrain, village)
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250)
   const controls = new OrbitControls(camera, canvas)
@@ -62,9 +75,9 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     render()
   }
   function reset(top = false) {
-    controls.target.set(0, 0, 0)
-    camera.position.set(0, 80, top ? 0 : 67)
-    camera.zoom = top ? .82 : 1
+    controls.target.set(0, top ? 0 : 4.4, 0)
+    camera.position.set(0, 80, top ? 0 : 121)
+    camera.zoom = top ? .9 : Math.min(1.26, camera.right / (SIZE/2 + 1.5))
     camera.updateProjectionMatrix()
     controls.update()
     render()
@@ -115,6 +128,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
       canvas.removeEventListener('pointerleave', leave)
       controls.removeEventListener('change', render)
       controls.dispose()
+      sun.shadow.dispose()
       scene.traverse(object => {
         if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) {
           object.geometry.dispose()

@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { createWorld, type Cell } from './game/World'
 import { SIZE } from './game/Terrain'
 
-const grid = ref(true)
+const grid = ref(false)
 const walking = ref(true)
 const stick = ref<HTMLElement>()
 function switchView() {
@@ -33,7 +33,7 @@ onUnmounted(() => world?.dispose())
 
 <template>
   <main :class="{ walking }">
-    <canvas ref="canvas" aria-label="마을 평지 · 드래그로 시점 회전"></canvas>
+    <canvas ref="canvas" aria-label="한걸음 마을 · 드래그로 시점 회전"></canvas>
     <header>
       <svg width="34" height="34" viewBox="0 0 36 36" fill="#82a741" aria-hidden="true">
         <path d="M17 32Q17 23 14 21Q0 21 2 7Q16 6 17 18Q18 2 34 4Q35 21 20 21L21 32Z"/>
@@ -58,7 +58,7 @@ onUnmounted(() => world?.dispose())
         <span>{{ walking ? 'WASD 이동 · Shift 달리기 · 드래그 회전' : '드래그 회전 · 우클릭 이동 · 휠 확대' }}</span>
         <button :aria-pressed="grid" @click="toggleGrid">▦ 1m 격자</button>
         <button @click="switchView">{{ walking ? '탑뷰' : '걷기' }}</button>
-        <button @click="world?.reset()">{{ walking ? '↺ 처음 시점' : '처음 시점' }}</button>
+        <button @click="world?.reset()">{{ walking ? '↺ 처음 시점' : '마을 전경' }}</button>
       </footer>
       <div v-if="walking" class="hint">화면을 밀어 시점 회전<br>스틱을 끝까지 밀어 달리기</div>
     </template>
