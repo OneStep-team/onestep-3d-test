@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cellIndex, createTerrain, SIZE } from './Terrain'
+import { createWalk } from './Walk'
 
 export type Cell = { x: number; z: number }
 
-export function createWorld(canvas: HTMLCanvasElement, report: (cell: Cell | null) => void) {
+export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, report: (cell: Cell | null) => void) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
   const scene = new THREE.Scene()
   const { terrain, ground, cursor, grid } = createTerrain()
@@ -14,6 +15,10 @@ export function createWorld(canvas: HTMLCanvasElement, report: (cell: Cell | nul
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250)
   const controls = new OrbitControls(camera, canvas)
+  let walking = true
+  controls.enabled = false
+  const walk = createWalk(canvas, stick, render)
+  scene.add(walk.player)
   controls.maxPolarAngle = Math.PI * .46
   controls.minZoom = .6
   controls.maxZoom = 12
@@ -24,6 +29,13 @@ export function createWorld(canvas: HTMLCanvasElement, report: (cell: Cell | nul
   let inside = false
 
   function render() {
+    if (walking) {
+      cursor.visible = false
+      const { x, z } = walk.player.position
+      report({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 })
+      renderer.render(scene, walk.camera)
+      return
+    }
     camera.updateMatrixWorld()
     ray.setFromCamera(pointer, camera)
     const point = inside && grid.visible ? ray.intersectObject(ground)[0]?.point : null
@@ -37,6 +49,7 @@ export function createWorld(canvas: HTMLCanvasElement, report: (cell: Cell | nul
     renderer.render(scene, camera)
   }
   function move(event: PointerEvent) {
+    if (walking) return
     const rect = canvas.getBoundingClientRect()
     pointer.set(2 * (event.clientX - rect.left) / rect.width - 1,
       1 - 2 * (event.clientY - rect.top) / rect.height)
@@ -44,6 +57,7 @@ export function createWorld(canvas: HTMLCanvasElement, report: (cell: Cell | nul
     render()
   }
   function leave() {
+    if (walking) return
     inside = false
     render()
   }
@@ -64,10 +78,13 @@ export function createWorld(canvas: HTMLCanvasElement, report: (cell: Cell | nul
     camera.top = h * units / 2
     camera.bottom = -camera.top
     camera.updateProjectionMatrix()
+    walk.camera.aspect = w / h
+    walk.camera.updateProjectionMatrix()
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.setSize(w, h, false)
     render()
   }
+  walk.enable(true)
   resize()
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
@@ -76,12 +93,23 @@ export function createWorld(canvas: HTMLCanvasElement, report: (cell: Cell | nul
   canvas.addEventListener('pointerleave', leave)
 
   return {
-    reset,
+    reset() {
+      if (walking) walk.reset()
+      else reset()
+    },
+    setWalking(value: boolean) {
+      walking = value
+      inside = false
+      controls.enabled = !value
+      walk.enable(value)
+      if (!value) reset(true)
+    },
     setGrid(visible: boolean) {
       grid.visible = visible
       render()
     },
     dispose() {
+      walk.dispose()
       observer.disconnect()
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerleave', leave)

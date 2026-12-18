@@ -4,6 +4,12 @@ import { createWorld, type Cell } from './game/World'
 import { SIZE } from './game/Terrain'
 
 const grid = ref(true)
+const walking = ref(true)
+const stick = ref<HTMLElement>()
+function switchView() {
+  walking.value = !walking.value
+  world?.setWalking(walking.value)
+}
 const cell = ref<Cell | null>(null)
 function toggleGrid() {
   grid.value = !grid.value
@@ -16,7 +22,7 @@ let world: ReturnType<typeof createWorld> | undefined
 
 onMounted(() => {
   try {
-    world = createWorld(canvas.value!, value => cell.value = value)
+    world = createWorld(canvas.value!, stick.value!, value => cell.value = value)
   } catch (error) {
     console.error(error)
     failed.value = true
@@ -26,7 +32,7 @@ onUnmounted(() => world?.dispose())
 </script>
 
 <template>
-  <main>
+  <main :class="{ walking }">
     <canvas ref="canvas" aria-label="마을 평지 · 드래그로 시점 회전"></canvas>
     <header>
       <svg width="34" height="34" viewBox="0 0 36 36" fill="#82a741" aria-hidden="true">
@@ -36,18 +42,25 @@ onUnmounted(() => world?.dispose())
     </header>
     <aside v-if="failed" role="alert">3D 화면을 열 수 없어요. 브라우저의 WebGL 2 지원을 확인해 주세요.</aside>
     <template v-else>
+      <div v-show="walking" ref="stick" class="stick" aria-label="이동 조이스틱">
+        <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+          <path d="M45 13l5-5 5 5 M45 87l5 5 5-5 M13 45l-5 5 5 5 M87 45l5 5-5 5"/>
+        </svg>
+        <div></div>
+      </div>
       <section>
-        <b>{{ SIZE }} × {{ SIZE }} m</b>
-        <span v-if="grid">칸 좌표
+        <b>{{ walking ? '내 위치' : SIZE + ' × ' + SIZE + ' m' }}</b>
+        <span v-if="grid || walking" :title="walking ? '현재 위치 (m)' : '칸의 X, Z 최솟값 (m)'">
           <i>X {{ cell?.x ?? '–' }}</i><em>Z {{ cell?.z ?? '–' }}</em>
         </span>
       </section>
       <footer>
-        <span>드래그 회전 · 우클릭 이동 · 휠 확대</span>
+        <span>{{ walking ? 'WASD 이동 · Shift 달리기 · 드래그 회전' : '드래그 회전 · 우클릭 이동 · 휠 확대' }}</span>
         <button :aria-pressed="grid" @click="toggleGrid">▦ 1m 격자</button>
-        <button @click="world?.reset(true)">탑뷰</button>
-        <button @click="world?.reset()">↺ 처음 시점</button>
+        <button @click="switchView">{{ walking ? '탑뷰' : '걷기' }}</button>
+        <button @click="world?.reset()">{{ walking ? '↺ 처음 시점' : '처음 시점' }}</button>
       </footer>
+      <div v-if="walking" class="hint">화면을 밀어 시점 회전<br>스틱을 끝까지 밀어 달리기</div>
     </template>
   </main>
 </template>
@@ -83,5 +96,48 @@ button {
 }
 button:hover { background: #cde39b }
 button[aria-pressed=true] { color: white; background: #567c39 }
-@media(max-width:680px){footer span{display:none} header,section{font-size:12px;padding:4px 8px;top:8px} section{top:65px}}
+.stick {
+  position: absolute; left: max(5%, env(safe-area-inset-left)); bottom: max(7%, env(safe-area-inset-bottom));
+  width: clamp(110px, 24vmin, 146px); aspect-ratio: 1; border-radius: 50%;
+  background: #38572b45; border: 3px solid #fffbe0ce; color: #fffbe0;
+  touch-action: none; cursor: move; box-shadow: 0 4px 18px #28371422;
+}
+.stick > * { pointer-events: none }
+.stick div {
+  position: absolute; inset: 31%; border-radius: 50%; background: #fff9e7;
+  box-shadow: 0 4px 0 #a4b471, 0 6px 12px #3d48144d;
+  transform: translate(var(--x, 0px), var(--y, 0px));
+}
+.hint { display: none; pointer-events: none }
+@media (max-width: 380px) {
+  footer button { padding-inline: 8px }
+  .legend { font-size: 11px }
+}
+@media (max-width: 960px), (pointer: coarse) {
+  footer span { display: none }
+  footer { padding: 4px; gap: 3px; bottom: max(12px, env(safe-area-inset-bottom)) }
+  button { min-height: 44px; padding: 8px 12px }
+  .walking footer { top: calc(80px + env(safe-area-inset-top)); bottom: auto }
+  .hint {
+    display: block; position: absolute; bottom: max(8%, env(safe-area-inset-bottom)); right: max(5%, env(safe-area-inset-right));
+    text-align: right; line-height: 1.7; font-size: 12px; color: #324522; text-shadow: 0 1px 3px #fff;
+  }
+  header { left: max(2%, env(safe-area-inset-left)) }
+  section { right: max(2%, env(safe-area-inset-right)) }
+}
+@media (max-width: 600px) {
+  header, section { left: 50%; right: auto; transform: translateX(-50%); white-space: nowrap; height: 28px; padding: 5px 14px }
+  header { top: calc(8px + env(safe-area-inset-top)) }
+  section { top: calc(52px + env(safe-area-inset-top)) }
+  .walking footer { top: auto }
+  .walking .stick, .walking .hint { bottom: calc(76px + env(safe-area-inset-bottom)) }
+  .walking header { display: none }
+  .walking section { top: calc(8px + env(safe-area-inset-top)) }
+}
+@media (max-height: 500px) and (min-width: 601px) {
+  header { display: none }
+  section, .walking footer { top: max(8px, env(safe-area-inset-top)) }
+  section { padding: 8px 12px }
+  .walking footer { left: max(2%, env(safe-area-inset-left)); transform: none }
+}
 </style>
