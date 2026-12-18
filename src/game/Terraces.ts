@@ -8,7 +8,7 @@ export const rise = 1.6
 export const reach = 3.85
 
 // Move the whole playground, including the bench and close-up camera targets.
-const playgroundZ=0
+const playgroundZ=-1.55
 export const playground = {
   swing:[-14.2,-1.6+playgroundZ,22],
   slide:[-10.95,.45+playgroundZ,48],

@@ -20,6 +20,14 @@ export const models = {
   pine: { label:'소나무', focus:[21,13,0], height:2, span:7 },
   palm: { label:'야자수', focus:[-18,-12.4,150], height:1.5, span:7 },
   flowers_01: { label:'꽃', focus:[2.8,10.64,-54], height:.18, span:2.65 },
+  flowers_07: { label:'분홍 꽃', focus:[-5.11,12.44,0], height:.2, span:3.4 },
+  flowers_15: { label:'보라 꽃', focus:[4.83,14.03,-25], height:.22, span:3.5 },
+  foliage_06: { label:'관목', focus:[2.8,9.6,-34], height:.35, span:4.2 },
+  foliage_08: { label:'노란 꽃 관목', focus:[-5.5,1.9,-32], height:.4, span:4.2 },
+  foliage_12: { label:'분홍 꽃 관목', focus:[2.8,9.6,-35], height:.4, span:4.2 },
+  foliage_17: { label:'풀숲', focus:[5.7,13.6,-25], height:.25, span:4.5 },
+  rock_03: { label:'강가 바위', focus:[5.7,13.6,-25], height:.46, span:5.3 },
+  rock_12: { label:'작은 바위', focus:[-5.85,12.35,0], height:.32, span:4.3 },
 } satisfies Record<string,{label:string;focus:Pose;height:number;span:number}>
 
 export type Model = keyof typeof models
@@ -28,7 +36,7 @@ export const names = Object.keys(models) as Model[]
 
 // Checkouts without local GLBs still run.
 const urls = import.meta.glob<string>(
-  '../../assets/blender_lab/han_glb/glb/{fountain,bridge,bench,streetlamp,swing,slide,cottage,bakery,town_hall,apple_tree,orange_tree,bus_stop,fence,pine,palm,flowers_01_natural}.glb',
+  '../../assets/blender_lab/han_glb/glb/{fountain,bridge,bench,streetlamp,swing,slide,bus_stop,fence,pine,palm,flowers_01_natural,flowers_07,flowers_15,foliage_06,foliage_08,foliage_12,foliage_17,rock_03,rock_12,cottage,bakery,town_hall,apple_tree,orange_tree}.glb',
   {query:'?url', import:'default', eager:true},
 )
 
@@ -55,14 +63,17 @@ export function disposeMesh(root:T.Object3D) {
 export function batch(root:T.Group, name:Model, slots:Slot[]) {
   root.updateMatrixWorld(true)
   const groups=new Map<string,{parts:T.BufferGeometry[],source:T.MeshStandardMaterial}>()
+  const flowerBed=name==='flowers_07'||name==='flowers_15'
   root.traverse(o=>{
     if(!(o instanceof T.Mesh)) return
     const m=o.material
+    if(flowerBed && m.name===name+'_AACC58') return
     if(!(m instanceof T.MeshStandardMaterial) || m.map || m.transparent || m.vertexColors)
       throw new Error('Unsupported material in '+name)
     const key=[m.roughness,m.metalness,m.side].join('/')
     if(!groups.has(key)) groups.set(key,{parts:[],source:m})
     const g=o.geometry.clone().applyMatrix4(o.matrixWorld)
+    if(flowerBed) g.translate(0,-.04,0)
     const colors=new Float32Array(g.attributes.position.count*3)
     for(let i=0;i<colors.length;i+=3) m.color.toArray(colors,i)
     g.setAttribute('color',new T.BufferAttribute(colors,3))

@@ -35,6 +35,8 @@ try {
     console.log('PASS GLB bridge boards')
   }
   const counts={bus_stop:1,palm:4,pine:11,fence:2,flowers_01:12,
+    foliage_06:52,foliage_08:13,foliage_12:13,foliage_17:40,
+    flowers_07:14,flowers_15:14,rock_03:6,rock_12:6,
     fountain:1,bridge:3,bench:5,streetlamp:4,swing:1,slide:1,
     cottage:1,bakery:1,town_hall:1,apple_tree:26,orange_tree:25}
   assert.equal(slots.length,Object.values(counts).reduce((sum,n)=>sum+n,0))
