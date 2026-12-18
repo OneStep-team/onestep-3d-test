@@ -40,8 +40,12 @@ const urls = import.meta.glob<string>(
   {query:'?url', import:'default', eager:true},
 )
 
+export function modelFile(name:string) {
+  return name==='flowers_01'?'flowers_01_natural':name
+}
+
 export function modelUrl(name:string) {
-  const file=name==='flowers_01'?'flowers_01_natural':name
+  const file=modelFile(name)
   return urls['../../assets/blender_lab/han_glb/glb/'+file+'.glb']
 }
 
