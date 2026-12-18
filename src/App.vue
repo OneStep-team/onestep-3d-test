@@ -3,10 +3,16 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { createWorld, type Cell } from './game/World'
 import { SIZE } from './game/Terrain'
 import { models,names,type Model } from './game/Models'
+import { scenery,type ViewTarget } from './game/Environment'
 
 const available=ref<Model[] | null>(null)
 const useModels=ref(true)
-const focus=ref<Model | ''>('')
+const focus=ref<ViewTarget | ''>('')
+const motion=ref(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+function toggleMotion(){
+  motion.value=!motion.value
+  world?.setMotion(motion.value)
+}
 function compare(){
   useModels.value=!useModels.value
   world?.setModels(useModels.value)
@@ -54,10 +60,12 @@ let world: ReturnType<typeof createWorld> | undefined
 onMounted(() => {
   try {
     world = createWorld(canvas.value!, stick.value!, value => cell.value = value)
+    world.setMotion(motion.value)
     world.ready.then(result=>{
       available.value=result
       const requested=new URLSearchParams(location.search).get('model')
-      const selected=result.find(name=>name===requested)
+      const selected=result.find(name=>name===requested) ??
+        (Object.keys(scenery) as (keyof typeof scenery)[]).find(name=>name===requested)
       if(selected){
         focus.value=selected
         inspect()
@@ -100,8 +108,10 @@ onUnmounted(() => world?.dispose())
         </button>
         <select v-if="available" v-model="focus" aria-label="모델 가까이 보기" @change="inspect">
           <option disabled value="">가까이 보기</option>
+          <option v-for="(view,name) in scenery" :key="name" :value="name">{{ view.label }}</option>
           <option v-for="name in names" :key="name" :value="name" :disabled="!available.includes(name)">{{ models[name].label }}</option>
         </select>
+        <button class="motion" :aria-label="motion?'환경 애니메이션 일시정지':'환경 애니메이션 재생'" @click="toggleMotion">{{ motion?'Ⅱ':'▶' }}</button>
       </div>
       <footer>
         <span>{{ walking ? 'WASD 이동 · Shift 달리기 · 드래그 회전' : '드래그 회전 · 우클릭 이동 · 휠 확대' }}</span>

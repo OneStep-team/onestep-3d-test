@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cellIndex, createTerrain, SIZE } from './Terrain'
 import { finishTerrain } from './Surfaces'
+import { createEnvironment,scenery,type ViewTarget } from './Environment'
 import { createWalk } from './Walk'
 import { createVillage } from './Village'
 import { disposeMesh,loadModels,models,type Model } from './Models'
@@ -70,7 +71,9 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   const pointer = new THREE.Vector2()
   let inside = false
 
+  let lastDraw=0
   function render() {
+    lastDraw=performance.now()
     scene.fog=walking ? haze : null
     if (walking) {
       cursor.visible = false
@@ -127,6 +130,10 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     renderer.setSize(w, h, false)
     render()
   }
+  const environment=createEnvironment(scene,surfaces.get('river')!.material,()=>{
+    // Movement and camera controls already draw immediately.
+    if(performance.now()-lastDraw>18) renderer.render(scene,walking?walk.camera:camera)
+  })
   walk.enable(true)
   resize()
   const observer = new ResizeObserver(resize)
@@ -154,17 +161,19 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
       return []
     }
     loaded=result
+    environment.bind(loaded)
     setModels(true)
     return [...loaded.keys()]
   })
 
   return {
     setModels, ready,
-    inspect(name:Model) {
-      const {focus:[x,z,angle],height,span}=models[name]
+    setMotion:environment.setEnabled,
+    inspect(name:ViewTarget) {
+      const {focus:[x,z,angle],height,span}={...models,...scenery}[name]
       const a=THREE.MathUtils.degToRad(angle+18)
       controls.target.set(x,height,z)
-      const highView=/^(flowers|foliage|rock)_/.test(name)
+      const highView=/^(flowers|foliage|rock)_/.test(name)||name in scenery
       camera.position.set(65*Math.sin(a),highView?52:25,65*Math.cos(a)).add(controls.target)
       camera.zoom=Math.min(controls.maxZoom,Math.min(camera.right,camera.top*.69)*2/span)
       camera.updateProjectionMatrix()
@@ -189,6 +198,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     },
     dispose() {
       disposed=true
+      environment.dispose()
       disposeSurfaces()
       loaded.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
       fallback.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})

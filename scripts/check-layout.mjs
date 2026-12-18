@@ -13,6 +13,19 @@ try {
   const { stairs,world,playground,terraceHeight } = await vite.ssrLoadModule('/src/game/Terraces.ts')
   const { SIZE } = await vite.ssrLoadModule('/src/game/Terrain.ts')
   const { collision,slots,fallback,surfaces }=createVillage()
+  const {position,current}=surfaces.get('river').geometry.attributes
+  assert.equal(position.count,current.count)
+  const types=new Set()
+  let toBeach=false, toVillage=false
+  for(let i=0;i<current.count;i++){
+    const x=position.getX(i),z=position.getZ(i),type=current.getZ(i)
+    types.add(type)
+    if(type!==0)continue
+    if(x < -9 && z < -11 && current.getZ(i)===0 && current.getY(i)<-.5)toBeach=true
+    if(x>6 && z>8 && current.getY(i)>.5)toVillage=true
+  }
+  assert.equal(types.size,5,'flow, sea, cascades, surf and landing foam')
+  assert(toBeach&&toVillage,'both downstream branches carry water away from the falls')
   const groundRay=new Raycaster(new Vector3(),new Vector3(0,-1,0))
   const keepClear=['soil','river','square'].map(kind=>surfaces.get(kind))
   // Check each actual board against the walking surface when local assets exist.
