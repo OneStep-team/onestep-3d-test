@@ -48,6 +48,9 @@ export function createVillage() {
   const collision = new Collision()
   const parts: T.BufferGeometry[] = []
   const finishes=new Map<T.BufferGeometry,Finish>()
+  // Water vertices carry the local downstream direction and surface type.
+  // Store separately until baking so the fountain fallback can use plain geometry.
+  const currents=new Map<T.BufferGeometry,T.BufferAttribute>()
   const palette=new Map<number,Finish>([
     [pathTint,'soil'],[sand,'soil'],[water,'river'],[0x589fd7,'river'],[0x86d7db,'river'],
     [0x87cce8,'river'],[0xfffcdf,'river'],[0xe5fbff,'river'],
@@ -84,6 +87,16 @@ export function createVillage() {
     g.setAttribute('color', new T.BufferAttribute(data,3))
     const finish=palette.get(color)
     if(finish) finishes.set(g,finish)
+    if(finish==='river'){
+      const current=new T.BufferAttribute(new Float32Array(data.length),3)
+      const sea=color===0x589fd7||color===0x86d7db
+      const kind=color===0x87cce8?2:color===0xfffcdf?3:color===0xe5fbff?4:sea?1:0
+      const angle=rad(falls[2])
+      for(let i=0;i<current.count;i++){
+        current.setXYZ(i,sea?.17:Math.sin(angle),sea?.38:Math.cos(angle),kind)
+      }
+      currents.set(g,current)
+    }
     parts.push(g)
   }
   function box(c:number,x:number,y:number,z:number,w:number,h:number,d:number,yaw=0,roll=0,r=0) {
@@ -124,6 +137,15 @@ export function createVillage() {
     g.setIndex(faces)
     g.computeVertexNormals()
     add(g,color,0,0,0)
+    const current=currents.get(parts[parts.length-1])
+    if(current && (color===water||color===0xfffcdf)){
+      const tangents=Array.from({length:count+1},(_,i)=>path.getTangent(i/count))
+      faces.forEach((index,i)=>{
+        const t=tangents[Math.floor(index/n)]
+        if(color===water) current.setXYZ(i,t.x,t.z,0)
+        else current.setXYZ(i,-t.z,t.x,3)
+      })
+    }
     if(n>2) {
       const colors=parts[parts.length-1].attributes.color
       const shades=(color===water ? [0xe2ffff,0x9cd9ef,water,water,0x9cd9ef,0xe2ffff]
@@ -553,6 +575,7 @@ export function createVillage() {
   for(const kind of new Set(finishes.values())){
     const layer=parts.filter(g=>finishes.get(g)===kind && !replaceable.has(g))
     if(!layer.length) continue
+    if(kind==='river') for(const g of layer) g.setAttribute('current',currents.get(g)!)
     const mesh=bake(layer)
     surfaces.set(kind,mesh)
     village.add(mesh)
