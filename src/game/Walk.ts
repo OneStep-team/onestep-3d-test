@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { SIZE } from './Terrain'
+import { surface } from './Village'
 
 const clamp = THREE.MathUtils.clamp
 const radius=.35
@@ -8,8 +9,8 @@ const limit=SIZE/2-radius
 export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: () => void) {
   const camera = new THREE.PerspectiveCamera(55, 1, .05, 120)
   const player = new THREE.Group()
-  player.position.set(0,0,0)
-  const startYaw = 0
+  player.position.set(-2,0,14)
+  const startYaw = Math.atan2(-2,9)
   player.rotation.y = startYaw
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(radius, .7, 10, 24),
     new THREE.MeshStandardMaterial({ color: 0xff944f }))
@@ -69,6 +70,7 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
     const dz = -input.x * Math.sin(yaw) + input.y * Math.cos(yaw)
     player.position.x=clamp(player.position.x+dx*dt,-limit,limit)
     player.position.z=clamp(player.position.z+dz*dt,-limit,limit)
+    player.position.y = surface(player.position.x, player.position.z)
     player.rotation.y = Math.atan2(-dx, -dz)
     updateCamera()
     frame = requestAnimationFrame(tick)
