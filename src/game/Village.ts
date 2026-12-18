@@ -279,6 +279,7 @@ export function createVillage() {
     const home=kind==='cottage', shop=kind==='bakery'
     const w=home?3.95:shop?4.55:5.55, d=shop?3.25:3.04
     const door=home?.74:0, front=shop?1.45:2.19
+    slot(kind,0,y,0)
     collision.box(0,-.08,w,d)
     collision.box(door,front-.31,home?2.2:shop?1.25:2.5,.72)
     box(cream,0,y+1.38,0,w,2.76,d,0,0,.1)
@@ -346,6 +347,7 @@ export function createVillage() {
       box(wood,0,y+5.1,1.6,.065,.32,.05)
       box(wood,.12,y+4.95,1.6,.25,.065,.05)
     }
+    mark(kind,start)
   }
   place(lots.cottage,()=>building('cottage',0))
   place(lots.bakery,()=>building('bakery',0))
@@ -401,12 +403,17 @@ export function createVillage() {
 
   function tree(x:number,z:number,y:number,index:number) {
     const start=parts.length
+    const model=index%2?'orange_tree':'apple_tree'
+    const orange=model==='orange_tree'
+    const scale=(orange?1.22:.94)+.06*Math.cos(index*4)
+    slot(model,x,orange?y-.06*scale:y,z,index*2.4,scale)
     collision.circle(x,z,.29)
     disc(wood,x,y+1,z,.29,2,.18)
     ball(0x619737,x,y+2.38,z,1.21)
     ball(leaf,x-.39,y+2.91,z+.2,.89)
     ball(0x91bf41,x+.52,y+2.56,z+.38,.79)
     for(const a of [-1,.2,1.4]) ball(index%2?0xff9631:0xe85638,x+Math.sin(a)*1.09,y+2.27+.24*a,z+Math.cos(a)*1.09,.21)
+    mark(model,start)
   }
   const orchard:Point[] = [
     [-18.5,-8],[-15,-6.2],[-11.7,-5.15],[-18.3,-3.1],[-18.65,2.65],[-17.6,6],

@@ -16,7 +16,7 @@ try {
   const groundRay=new Raycaster(new Vector3(),new Vector3(0,-1,0))
   const keepClear=['soil','river','square'].map(kind=>surfaces.get(kind))
   const counts={bus_stop:1,palm:4,pine:11,fence:2,flowers_01:12,
-}
+    cottage:1,bakery:1,town_hall:1,apple_tree:26,orange_tree:25}
   assert.equal(slots.length,Object.values(counts).reduce((sum,n)=>sum+n,0))
   for(const [name,count] of Object.entries(counts)){
     const placements=slots.filter(slot=>slot.name===name)

@@ -4,6 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { type Pose, playground } from './Terraces'
 
 export const models = {
+  cottage: { label:'주택', focus:[-12.2,11,36], height:2, span:7.8 },
+  bakery: { label:'빵집', focus:[14.5,-.7,-31], height:2, span:7.9 },
+  town_hall: { label:'마을회관', focus:[9.4,-16.55,-17], height:6.15, span:8.6 },
+  apple_tree: { label:'사과나무', focus:[-15.4,17.8,-50], height:1.95, span:5.2 },
+  orange_tree: { label:'오렌지나무', focus:[13.9,16.6,0], height:1.95, span:5.2 },
   bus_stop: { label:'정류장', focus:[17,-14.65,-9], height:4.5, span:7 },
   fence: { label:'울타리', focus:[5.9,-11.9,14], height:3.6, span:6 },
   pine: { label:'소나무', focus:[21,13,0], height:2, span:7 },
@@ -17,7 +22,7 @@ export const names = Object.keys(models) as Model[]
 
 // Checkouts without local GLBs still run.
 const urls = import.meta.glob<string>(
-  '../../assets/blender_lab/han_glb/glb/{bus_stop,fence,pine,palm,flowers_01_natural}.glb',
+  '../../assets/blender_lab/han_glb/glb/{cottage,bakery,town_hall,apple_tree,orange_tree,bus_stop,fence,pine,palm,flowers_01_natural}.glb',
   {query:'?url', import:'default', eager:true},
 )
 
