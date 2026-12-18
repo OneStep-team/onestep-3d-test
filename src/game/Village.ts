@@ -2,37 +2,76 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import { type Point, type Pose, stairs, falls, rise, reach, terraces, terraceHeight, tread, world } from './Terraces'
+import { type Point, type Pose, stairs, falls, rise, reach, terraces, terraceHeight, tread, world, playground } from './Terraces'
 import { SIZE } from './Terrain'
+import { Collision, bridges, bridgeSize, bridgeScale, deck, local } from './Collision'
+import type { Finish } from './Surfaces'
+import type { Model, Slot } from './Models'
 const edge = SIZE/2
-import { Collision, bridges, local } from './Collision'
 const rad = T.MathUtils.degToRad
-const pathTint = 0xd69961, sand = 0xffe8b2, water = 0x69bcd7, wood = 0x965735, oak = 0xd6985b
-const cream = 0xffeac0, roof = 0xd76643, stone = 0xe3ceb4, leaf = 0x86b949
+const pathTint = 0xf1c994, sand = 0xffebbf, water = 0x73b7ea, wood = 0x965735, oak = 0xd6985b
+const cream = 0xffeac0, roof = 0xd76643, stone = 0xe6d8ca, leaf = 0x86b949
+
+// Positions are shared by the models, entrance paths and walking surfaces.
+export const lots:Record<'cottage'|'bakery'|'town_hall',Pose>={
+  cottage:[-12.2,11,36], bakery:[14.5,-.7,-31], town_hall:[9.4,-16.55,-17],
+}
 
 // Keep the player at deck, tread and terrace height during layout testing.
 export function surface(x: number, z: number) {
   const [side,run] = local(x,z,stairs)
   if (Math.abs(side)<=1.45 && Math.abs(run)<=3.8) return tread(run)
   const hill=terraceHeight(x,z)
+  if(x<0 && z>9){
+    const [u,v]=local(x,z,lots.cottage)
+    if(Math.abs(u-.74)<.75 && v>=2.2 && v<=3) return v>2.7?.15:.30
+  }
+  if(hill===2*rise){
+    const [u,v]=local(x,z,lots.town_hall)
+    if(Math.abs(u)<.77 && v>=2.2 && v<=2.78) return hill+(v>2.43?.15:.30)
+  }
   if(hill) return hill
+  if(x>10 && z>0){
+    const [u,v]=local(x,z,lots.bakery)
+    if(Math.abs(u)<.62 && v>=1.52 && v<=1.92) return .11
+    if(Math.abs(u+.2)<.48 && v>1.92 && v<3.58) return .075
+  }
   for (const pose of bridges) {
     const [along,across] = local(x,z,pose)
-    if (Math.abs(along)<=2.5 && Math.abs(across)<=1.25) return deck(along)
+    if (Math.abs(along)<=bridgeSize.length/2 && Math.abs(across)<=bridgeSize.width/2) return deck(along)
   }
   if (Math.hypot(x,z-5) <= 5.15) return .0625
   return 0
 }
-const deck = (d: number) => .15 + .34 * (1 - (d/2.5)**2)
 
 export function createVillage() {
   const collision = new Collision()
   const parts: T.BufferGeometry[] = []
+  const finishes=new Map<T.BufferGeometry,Finish>()
+  const palette=new Map<number,Finish>([
+    [pathTint,'soil'],[sand,'soil'],[water,'river'],[0x589fd7,'river'],[0x86d7db,'river'],
+    [0x87cce8,'river'],[0xfffcdf,'river'],[0xe5fbff,'river'],
+    [0xe4ab80,'cliff'],[0xeab98f,'cliff'],[0xb1d671,'grass'],[0xa4ce70,'grass'],
+  ])
+  const slots: Slot[] = []
+  const placeholders = new Map<Model,T.BufferGeometry[]>()
+  function slot(name:Model,x:number,y:number,z:number,yaw=0,s=1,width=s,depth=s) {
+    const matrix=new T.Matrix4().makeRotationY(yaw)
+    matrix.scale(new T.Vector3(width,s,depth)).setPosition(x,y,z)
+    slots.push({name,matrix})
+  }
+  function mark(name:Model,start:number) {
+    if(!placeholders.has(name)) placeholders.set(name,[])
+    placeholders.get(name)!.push(...parts.slice(start))
+  }
   // Rotate whole lots before merging so doors, roofs and props stay aligned.
   function place([x,z,angle]:Pose, build:()=>void) {
     const start = parts.length
+    const first=slots.length
     collision.place([x,z,angle],build)
     for(let i=start;i<parts.length;i++) parts[i].rotateY(rad(angle)).translate(x,0,z)
+    const transform=new T.Matrix4().makeRotationY(rad(angle)).setPosition(x,0,z)
+    for(let i=first;i<slots.length;i++) slots[i].matrix.premultiply(transform)
   }
   function add(shape: T.BufferGeometry, color: number, x: number,y: number,z: number,
     yaw = 0, roll = 0) {
@@ -43,6 +82,8 @@ export function createVillage() {
     const data = new Float32Array(g.attributes.position.count * 3)
     for (let i=0; i<data.length; i+=3) rgb.toArray(data,i)
     g.setAttribute('color', new T.BufferAttribute(data,3))
+    const finish=palette.get(color)
+    if(finish) finishes.set(g,finish)
     parts.push(g)
   }
   function box(c:number,x:number,y:number,z:number,w:number,h:number,d:number,yaw=0,roll=0,r=0) {
@@ -58,12 +99,16 @@ export function createVillage() {
     const path = new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,height,z)))
     const coords:number[] = []
     const count = points.length * 6
+    const across=color===water ? [0,.055,.24,.76,.945,1] : color===pathTint ? [0,.08,.92,1] : [0,1]
+    const n=across.length
     if(color===water || color===0x86d7db) {
       collision.line(path.getPoints(count).map(p=>[p.x,p.z]),width/2,'bank')
     }
     for (let i=0;i<=count;i++) {
       const p = path.getPoint(i/count), t = path.getTangent(i/count)
-      for (const k of [-width/2,width/2]) {
+      for (const f of across) {
+        const wobble=color===pathTint ? .065*Math.sin(p.x*3+p.z*4+5*f) : 0
+        const k=(f-.5)*width+wobble
         const x = Math.abs(p.x) >= edge ? Math.sign(p.x)*edge : p.x+t.z*k
         const z = Math.abs(p.z)>=edge ? Math.sign(p.z)*edge : p.z-t.x*k
         coords.push(T.MathUtils.clamp(x,-edge,edge),height,T.MathUtils.clamp(z,-edge,edge))
@@ -72,29 +117,44 @@ export function createVillage() {
     const g = new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(coords,3))
     const faces:number[] = []
-    for (let i=0;i<count*2;i+=2) faces.push(i,i+2,i+1,i+1,i+2,i+3)
+    for(let row=0;row<count;row++) for(let col=0;col<n-1;col++){
+      const i=row*n+col
+      faces.push(i,i+n,i+1,i+1,i+n,i+n+1)
+    }
     g.setIndex(faces)
     g.computeVertexNormals()
     add(g,color,0,0,0)
+    if(n>2) {
+      const colors=parts[parts.length-1].attributes.color
+      const shades=(color===water ? [0xe2ffff,0x9cd9ef,water,water,0x9cd9ef,0xe2ffff]
+        : [0xd5ac74,pathTint,pathTint,0xd5ac74]).map(c=>new T.Color(c))
+      for(let i=0;i<colors.count;i++){
+        const c=shades[faces[i]%n]
+        colors.setXYZ(i,c.r,c.g,c.b)
+      }
+    }
   }
 
   // South entrance, west playground, riverside lanes and bakery approach.
   strip([[-10,26],[-8,20],[-5,17],[-2,14],[-.7,11],[0,7]],3,pathTint,.008)
-  strip([[-10.55,13.25],[-9,14.8],[-6.8,15.4],[-3.5,15.3]],2.1,pathTint,.009)
+  strip([world(lots.cottage,.76,2.92),world(lots.cottage,.76,3.75),[-7.4,14.85],[-5.7,15.35],[-3.5,15.3]],1.65,pathTint,.009)
   strip([[-2,5],[-6.7,4.4],[-8.3,1],[-8,-4],[-9,-6],[-11.6,-7.8],[-13.1,-10.4],[-15.3,-12.4]],2.15,pathTint,.011)
   strip([[-9,-6],[-5,-7],[-2,-7.6],[1,-6.8],[4.5,-4.7],[8,-5.4]],2.1,pathTint,.012)
   strip([[.8,2],[3,-1.65],[5,-4.7]],2.35,pathTint,.014)
   strip([[3,4.7],[8,5.5],[12,5.7],[16,6.8],[21,7],[26,5]],2.5,pathTint,.015)
-  strip([[13,1.6],[12.3,3.2],[11.8,5.8]],2.05,pathTint,.016)
+  strip([world(lots.bakery,0,1.86),world(lots.bakery,-.28,3.45),[12,3.8],[11.8,5.8]],1.65,pathTint,.016)
   const river:Point[] = [[-4.5,-11.8],[-5,-11],[-5.5,-9.7],[-5,-7],[-3.5,-4.1],[.5,-2.85],[3,-1.65],[6.8,.9],[8,4],[8,7],[9.6,11],[10,16],[12,20],[14.8,24],[15,26]]
   collision.circle(-5.65,-9.65,1.78)
-  strip(river,3.95,0xe4bc87,.022)
+  strip(river,3.95,0xe1ba8f,.022)
   strip(river,3.35,water,.03)
   // Carry water over the front cut of the terrain instead of ending on exposed soil.
   box(water,15,-.71,edge+.012,3.35,1.49,.06)
   function slab(points:Point[],bottom:number,top:number,color:number) {
     const shape = new T.Shape(points.map(([x,z])=>new T.Vector2(x,-z)))
-    const solid = new T.ExtrudeGeometry(shape,{depth:top-bottom,bevelEnabled:false})
+    const rim=palette.get(color)==='grass' ? .055 : 0
+    const solid = new T.ExtrudeGeometry(shape,{depth:top-bottom-2*rim,bevelEnabled:rim>0,
+      bevelThickness:rim,bevelSize:rim,bevelSegments:3})
+    bottom+=rim
     add(solid.rotateX(-Math.PI/2),color,0,bottom,0)
   }
   // Follow the beach around the west edge of the waterfall.
@@ -109,14 +169,14 @@ export function createVillage() {
       collision.box(x+(u-x)*k/12,-edge+depth/2,.37,depth)
     }
   }
-  slab([...coast,[-26,-26]],.02,.04,0x509fcf)
+  slab([...coast,[-26,-26]],.02,.04,0x589fd7)
   strip(coast,1.45,0x86d7db,.048)
   strip(coast.map(([x,z])=>[x+.18,z+.52]),.27,0xfffcdf,.057)
 
   // The lowest plunge pool feeds both the village river and the beach outlet.
   const outlet:Point[]=[river[2],[-7.6,-9.55],[-9.95,-10.8],[-11.55,-13.1],
     [-11.7,-15.5],[-13.4,-18.15]]
-  strip(outlet,3.38,0xe4bc87,.024)
+  strip(outlet,3.38,0xe1ba8f,.024)
   strip(outlet,2.95,water,.033)
   // Break the surf line at the mouth and blend the last reach into the sea.
   strip(outlet.slice(-3),2.96,water,.059)
@@ -124,12 +184,12 @@ export function createVillage() {
 
   for(const {level,outline} of terraces) {
     const h=level*rise
-    slab(outline,h-rise-.01,h-.25,level%2 ? 0xdca273 : 0xe4ad7e)
+    slab(outline,h-rise-.01,h-.25,level%2 ? 0xe4ab80 : 0xeab98f)
     slab(outline,h-.25,h-.14,0xc88b5c)
-    slab(outline,h-.14,h,level%2 ? 0xa7ce65 : 0x9bc45c)
+    slab(outline,h-.14,h,level%2 ? 0xb1d671 : 0xa4ce70)
   }
   const upper=2*rise
-  strip([[7.5,-13.55],[11,-13.35],[16,-12.6],[20,-12.6],[26,-11]],1.85,0xaaa39b,upper+.02)
+  strip([[7.5,-13.55],[11,-13.35],[16,-12.6],[20,-12.6],[26,-11]],1.85,0xafadaa,upper+.02)
   place(stairs,()=>{
     for(let flight=0;flight<2;flight++){
       const start=3.8-4.4*flight
@@ -149,7 +209,7 @@ export function createVillage() {
   // A single headwater flows into the first cascade.
   const crest=4*rise
   const source:Point[]=[[3.8,-edge],[3.6,-25],[2.45,-23.15],world(falls,0,-3*reach-.65)]
-  strip(source,3.55,0xe4bc87,crest+.014)
+  strip(source,3.55,0xe1ba8f,crest+.014)
   strip(source,3.15,water,crest+.03)
 
   // All four reaches share a slanted axis. Each curtain lands in the next pool.
@@ -162,7 +222,6 @@ export function createVillage() {
       box(0x87cce8,0,h-rise/2,z+.055,3.14,rise+.08,.18)
       for(let j=0;j<12;j++) {
         const x=-1.46+j*.265
-        box(j%3 ? 0xb2e1f3 : 0xe3f6fa,x,h-.74,z+.156,.055,.93+.48*Math.abs(Math.sin(j*4)),.036)
         ball(0xe5fbff,x,h-rise+.11,z+.22+.09*Math.sin(j),.19+.055*(j%3))
       }
       for(const s of [-1,1]) {
@@ -172,12 +231,14 @@ export function createVillage() {
     }
   })
   for (const pose of bridges) place(pose,()=>{
+    const start=parts.length
+    const {length,width,rail,post}=bridgeSize
     for(let i=-6;i<=6;i++) {
-      const t = i*5/13, y = deck(t)
-      box(i%2 ? oak : 0xe5ae73,t,y-.08,0,.38,.16,2.5)
-      for(const s of [-1.16,1.16]) {
-        if(i%3===0) box(wood,t,y+.32,s,.15,.79,.15)
-        box(wood,t,y+.61,s,.42,.12,.12)
+      const t = i*length/13, y = deck(t)
+      box(i%2 ? oak : 0xe5ae73,t,y-.08,0,length/13-.004,.16,width)
+      for(const s of [-rail,rail]) {
+        if(i%3===0) box(wood,t,y+.32,s,post,.79,post)
+        box(wood,t,y+.61,s,length/13+.035,.12,.12)
       }
     }
   })
@@ -185,8 +246,9 @@ export function createVillage() {
   // Central square with tiered fountain and seating.
   disc(0xc5aa8c,0,.025,5,5.15,.05)
   disc(stone,0,.05,5,4.94,.025)
-  collision.circle(0,5,1.55)
-  disc(cream,0,.235,5,1.55,.36)
+  finishes.set(parts[parts.length-1],'square')
+  collision.circle(0,5,1.8)
+  disc(cream,0,.235,5,1.8,.36)
   disc(water,0,.42,5,1.37,.045)
   disc(cream,0,.78,5,.41,.77,.24)
   disc(cream,0,1.18,5,.38,.25,.86)
@@ -194,7 +256,8 @@ export function createVillage() {
   disc(0x9edff2,0,1.63,5,.09,.67,.045)
   ball(0xb5eaff,0,1.96,5,.11)
   function bench(x:number,z:number,angle:number) {
-    collision.box(x,z,1.95,.66,angle)
+    const start=parts.length
+    collision.box(x-.044*Math.sin(angle),z-.044*Math.cos(angle),1.85,.76,angle)
     box(oak,x,.45,z,1.95,.16,.62,angle)
     box(wood,x-.27*Math.sin(angle),.83,z-.27*Math.cos(angle),1.95,.52,.12,angle)
     for(const s of [-.72,.72]) box(wood,x+s*Math.cos(angle),.21,z-s*Math.sin(angle),.14,.42,.51,angle)
@@ -202,84 +265,110 @@ export function createVillage() {
   for(const a of [-1.12,.48,1.98,-2.68]) {
     bench(-4*Math.sin(a),5-4*Math.cos(a),a)
     const x=-4.75*Math.sin(a+.28),z=5-4.75*Math.cos(a+.28)
-    collision.circle(x,z,.1)
+    const start=parts.length
+    collision.circle(x,z,.2)
     disc(0x594d43,x,1,z,.075,2)
     box(0xffedab,x,2.14,z,.31,.45,.31)
     add(new T.ConeGeometry(.35,.28,4),0x594d43,x,2.5,z)
   }
 
-  function building(x:number,z:number,y:number,kind:'home'|'bakery'|'hall') {
-    const w=kind==='home'?5.4:6, d=4.4, front=z+d/2
-    collision.box(x,z,w+.12,d+.12)
-    collision.box(x,front,1.45,.42)
-    box(cream,x,y+1.53,z,w,3.06,d,0,0,.1)
-    box(wood,x,y+.2,z,w+.12,.38,d+.12)
-    for(const s of [-1,1]) {
-      box(roof,x+s*w*.27,y+3.58,z,w*.64,.27,d+.8,0,-s*.46,.095)
-      box(wood,x+s*1.78,y+1.55,front,1.28,1.47,.17)
-      box(0x90bfca,x+s*1.78,y+1.55,front+.1,1.08,1.26,.08)
-      box(cream,x+s*1.78,y+1.55,front+.16,.075,1.26,.055)
-      box(cream,x+s*1.78,y+1.55,front+.16,1.08,.08,.055)
-      box(wood,x+s*(w/2-.15),y+1.48,front,.2,2.95,.15)
-    }
-    add(new T.CylinderGeometry(1,1,d,3).rotateX(-Math.PI/2).scale(w/1.732,.92,1),cream,x,y+3.46,z)
-    box(wood,x,y+1.12,front,1.45,2.24,.31,0,0,.14)
-    box(oak,x,y+1.06,front+.14,1.2,2.1,.14,0,0,.07)
-    ball(0xffda66,x+.42,y+1,front+.24,.085)
-    box(stone,x,y+.08,front+.4,1.89,.16,.75)
-    if(kind==='hall') {
-      place([0,.68,0],()=>{
-        box(cream,x,y+4.88,z+.9,1.65,2.35,1.62)
-        add(new T.ConeGeometry(1.54,1.2,4).rotateY(Math.PI/4),roof,x,y+6.62,z+.9)
-        add(new T.CylinderGeometry(.57,.57,.09,24).rotateX(Math.PI/2),wood,x,y+5.36,z+1.76)
-        add(new T.CylinderGeometry(.48,.48,.1,24).rotateX(Math.PI/2),cream,x,y+5.36,z+1.81)
-        box(wood,x,y+5.51,z+1.88,.065,.32,.05)
-        box(wood,x+.12,y+5.36,z+1.88,.25,.065,.05)
-      })
-    } else box(0xb87550,x+1.62,y+4,z-.65,.67,1.85,.66)
-    if(kind==='bakery') {
-      for(let i=-5;i<=5;i++) {
-        const c=i%2 ? 0xff995a : 0xfff4d7
-        add(new T.BoxGeometry(.52,.16,1.2).rotateX(.32),c,x+i*.52,y+2.68,front+.55)
-        box(c,x+i*.52,y+2.37,front+1.1,.52,.32,.15,0,0,.07)
+  // Dimensions are in each GLB's local coordinates. Keep the entrance clear
+  // between the planters, even when the simplified preview is active.
+  function building(kind:keyof typeof lots,y:number) {
+    const start=parts.length
+    const home=kind==='cottage', shop=kind==='bakery'
+    const w=home?3.95:shop?4.55:5.55, d=shop?3.25:3.04
+    const door=home?.74:0, front=shop?1.45:2.19
+    collision.box(0,-.08,w,d)
+    collision.box(door,front-.31,home?2.2:shop?1.25:2.5,.72)
+    box(cream,0,y+1.38,0,w,2.76,d,0,0,.1)
+    box(wood,0,y+.19,0,w+.06,.38,d+.06)
+    if(!shop) box(cream,door,y+1.32,1.67,home?2.16:2.5,2.64,.91)
+    for(const side of [-1,1]){
+      box(roof,side*w*.27,y+3.22,0,w*.66,.27,d+.87,0,-side*.46,.095)
+      const u=home?-1.23:side*(shop?1.38:2.04)
+      if(!home || side<0){
+        box(wood,u,y+1.45,1.59,1.22,1.34,.13)
+        box(0x90bfca,u,y+1.45,1.68,1.05,1.18,.07)
+        box(cream,u,y+1.45,1.74,.075,1.18,.055)
+        box(cream,u,y+1.45,1.74,1.05,.08,.055)
+        box(oak,u,y+.32,1.91,1.32,.5,.42)
+        collision.box(u,1.88,home?1.58:1.4,home?.91:.66)
       }
+    }
+    add(new T.CylinderGeometry(1,1,d,3).rotateX(-Math.PI/2).scale(w/1.732,.92,1),cream,0,y+3.02,0)
+    box(wood,door,y+1.12,front,1.2,2.24,.16,0,0,.07)
+    ball(0xffda66,door+.38,y+1,front+.1,.085)
+    if(shop){
+      box(stone,0,y+.055,1.73,1.22,.11,.42)
+      for(let i=-4;i<=4;i++){
+        const c=i%2?0xff995a:0xfff4d7
+        add(new T.BoxGeometry(.51,.16,1.1).rotateX(.32),c,i*.51,y+2.56,1.97)
+        box(c,i*.51,y+2.29,2.43,.51,.32,.15,0,0,.07)
+      }
+      // The sign, barrel and outdoor seating are part of the bakery file.
+      collision.box(-2.14,2.64,.72,.42)
+      collision.circle(2.71,.8,.42)
+      box(wood,-2.14,y+.48,2.64,.72,.96,.12)
+      disc(wood,2.71,y+.53,.8,.42,1.06)
+      for(const [x,z,r] of [[1.57,2.92,.55],[.68,3.13,.37],[2.45,2.66,.39]]){
+        collision.circle(x,z,r)
+        const h=r>.5?.8:.48
+        disc(wood,x,y+h/2,z,.09,h)
+        disc(oak,x,y+h,z,r,.11)
+      }
+    } else {
+      const end=home?3:2.78
+      box(stone,door,y+.075,end-.31,1.5,.15,.62)
+      box(stone,door,y+.22,end-.47,1.5,.16,.32)
+    }
+    if(home){
+      // The GLB already includes a fence. The opening is right of centre.
+      for(const x of [-2.85,2.85]){
+        collision.box(x,.52,.16,5.05)
+        box(oak,x,.39,.52,.16,.78,5.05)
+      }
+      for(const [x,width] of [[-1.47,2.86],[2.27,1.28]]){
+        collision.box(x,3,width,.16)
+        box(oak,x,.39,3,width,.78,.16)
+      }
+      collision.box(-2.39,.33,.77,.82)
+      collision.box(2.32,2.19,.88,.85)
+      box(wood,-2.39,.38,.33,.77,.76,.82)
+      ball(leaf,2.32,.35,2.19,.45)
+      box(wood,1.22,y+3.83,-.65,.57,1.65,.6)
+    }
+    if(kind==='town_hall'){
+      box(cream,0,y+4.58,.62,1.6,2.14,1.6)
+      add(new T.ConeGeometry(1.52,1.15,4).rotateY(Math.PI/4),roof,0,y+6.22,.62)
+      add(new T.CylinderGeometry(.54,.54,.1,24).rotateX(Math.PI/2),wood,0,y+4.95,1.46)
+      add(new T.CylinderGeometry(.47,.47,.1,24).rotateX(Math.PI/2),cream,0,y+4.95,1.52)
+      box(wood,0,y+5.1,1.6,.065,.32,.05)
+      box(wood,.12,y+4.95,1.6,.25,.065,.05)
     }
   }
-  place([-12.2,11,36],()=>{
-    building(0,0,0,'home')
-    for(const x of [-4,4]) {
-      collision.box(x,.35,.2,7)
-      collision.box(x*.7,3.6,2.7,.2)
-      box(oak,x,.46,.35,.13,.21,7)
-      for(let i=0;i<12;i++) box(oak,x,.45,-3+i*.6,.2,.9,.29,0,0,.07)
-      for(let i=1;i<=4;i++) box(oak,x-Math.sign(x)*i*.6,.45,3.6,.28,.9,.2,0,0,.07)
-      box(oak,x*.7,.46,3.6,2.55,.2,.13)
-    }
-  })
-  place([14.5,-.7,-31],()=>{
-    building(0,0,0,'bakery')
-    for(const x of [-3.15,3.15]) {
-      collision.circle(x,3.9,.68)
-      disc(wood,x,.39,3.9,.09,.78)
-      disc(oak,x,.8,3.9,.68,.12)
-      for(const s of [-1,1]) {
-        collision.circle(x+s*.87,3.9+s*.42,.31)
-        disc(wood,x+s*.87,.23,3.9+s*.42,.11,.46)
-        disc(oak,x+s*.87,.48,3.9+s*.42,.31,.1)
-      }
-    }
-  })
-  place([9.4,-16.55,-17],()=>building(0,0,upper,'hall'))
+  place(lots.cottage,()=>building('cottage',0))
+  place(lots.bakery,()=>building('bakery',0))
+  place(lots.town_hall,()=>building('town_hall',upper))
   place([17,-14.65,-9],()=>{
-    collision.box(0,-.22,3.4,1)
+    const start=parts.length
+    // Align the paving with the road, keeping the sign and bin outside the shelter.
+    slot('bus_stop',0,upper-.11,0)
+    collision.box(0,-.18,2.74,1.13)
+    for(const x of [-1.24,1.24]) collision.box(x,.49,.25,.56)
+    collision.circle(-1.6,1.25,.12)
+    collision.circle(1.707,-.277,.24)
+    collision.box(1.7,.566,.36,.57)
     box(0x70808a,0,upper+2.23,0,3.8,.27,1.65,0,0,.13)
     for(const x of [-1.6,1.6]) box(wood,x,upper+1.1,-.25,.13,2.2,.13)
     box(oak,0,upper+.52,-.07,3.2,.2,.6)
     box(0x74989e,0,upper+1.1,-.63,3.4,1.95,.1)
+    mark('bus_stop',start)
   })
   // Playground equipment opens onto the curved approach from the plaza.
-  place([-14.2,-1.6,22],()=>{
-    collision.box(0,0,3.6,1.8)
+  place(playground.swing,()=>{
+    const start=parts.length
+    collision.box(0,0,3.55,1.79)
     for(const x of [-1.7,1.7]) {
       for(const s of [-1,1]) add(new T.BoxGeometry(.15,2.85,.15).rotateX(s*.31),0x458bab,x,1.36,s*.43)
     }
@@ -289,34 +378,38 @@ export function createVillage() {
       box(oak,x,.55,0,.85,.14,.44)
     }
   })
-  place([-10.95,.45,48],()=>{
-    collision.box(0,0,3.1,1.05)
+  place(playground.slide,()=>{
+    const start=parts.length
+    // Centre the offset ladder and chute along the diagonal play lane.
+    collision.box(.77,0,1.92,.96)
+    collision.box(-.95,0,1.54,.69)
     box(0xffbe38,0,1,0,3.4,.19,1,0,.54)
     for(const z of [-.46,.46]) box(0x498aac,1.4,1,z,.13,2.3,.13)
     for(let i=1;i<=5;i++) box(0x498aac,1.4,.36*i,0,.12,.1,.98)
   })
-  place([-14.95,2.7,28],()=>{
+  place(playground.sandpit,()=>{
     collision.box(0,0,3.1,2)
     box(0x729ac1,0,.14,0,3.1,.28,2,0,0,.12)
     box(sand,0,.26,0,2.8,.1,1.7)
   })
-  place([-10.7,3.45,24],()=>{
+  place(playground.seesaw,()=>{
     collision.box(0,0,3.1,.54)
     box(wood,0,.27,0,.44,.54,.55)
     box(roof,0,.64,0,3.1,.13,.46,0,.16)
   })
-  bench(-17.8,2,1.88)
+  bench(playground.bench[0],playground.bench[1],rad(playground.bench[2]))
 
-  function tree(x:number,z:number,y=0) {
+  function tree(x:number,z:number,y:number,index:number) {
+    const start=parts.length
     collision.circle(x,z,.29)
     disc(wood,x,y+1,z,.29,2,.18)
     ball(0x619737,x,y+2.38,z,1.21)
     ball(leaf,x-.39,y+2.91,z+.2,.89)
     ball(0x91bf41,x+.52,y+2.56,z+.38,.79)
-    for(const a of [-1,.2,1.4]) ball(x%2?0xff9631:0xe85638,x+Math.sin(a)*1.09,y+2.27+.24*a,z+Math.cos(a)*1.09,.21)
+    for(const a of [-1,.2,1.4]) ball(index%2?0xff9631:0xe85638,x+Math.sin(a)*1.09,y+2.27+.24*a,z+Math.cos(a)*1.09,.21)
   }
   const orchard:Point[] = [
-    [-18.5,-8],[-15,-6.2],[-12.5,-4.2],[-18.3,-3.1],[-18,1],[-17.6,6],
+    [-18.5,-8],[-15,-6.2],[-11.7,-5.15],[-18.3,-3.1],[-18.65,2.65],[-17.6,6],
     [-13.7,5.1],[-8.9,5.9],[-6.4,10.3],[-18.5,14.4],[-15.4,17.8],
     [4.3,12.4],[1.3,17.6],[13.9,16.6],[18,12],[18.5,2.8],
     [18,-5.8],[12.7,-6.6],[4,-8.6],[-1.5,-9.4],[-6.4,-1.9]
@@ -328,43 +421,63 @@ export function createVillage() {
     [-5.7,-15],[-2.5,-19.1],[1.3,-11],[4.95,-13.7],[14.2,-16.2],
     [20,-9.6],[23.4,-12.5],[18.4,-17.8],[11.8,-21.9],[21,-20]
   ]
-  for(const [x,z] of [...orchard,...groves]) tree(x,z,terraceHeight(x,z))
+  for(const [i,[x,z]] of [...orchard,...groves].entries()) tree(x,z,terraceHeight(x,z),i)
   for(const [x,z,k] of [[10.7,-24.7,.73],[16.7,-24.1,1.18],[22,-22.8,.9],
     [24.2,-21,.69],[24,-17,1],[15,-20.7,.85],[6,-18.5,.88],[-24,-3.8,.83],[-23,20,1],[23,21,.8],[21,13,1]]) {
     const y=terraceHeight(x,z)
+    const start=parts.length
+    slot('pine',x,y,z,x*.57,1.45*k)
     collision.circle(x,z,.25*k)
     disc(wood,x,y+.8*k,z,.25*k,1.6*k,.15*k)
     for(let i=0;i<3;i++) add(new T.ConeGeometry((1.55-i*.27)*k,2.5*k,10),[0x487f51,0x56955b,0x68a364][i],x,y+(2.15+i*.9)*k,z)
+    mark('pine',start)
   }
-  for(const [x,z] of [[-23,-13.4],[-18,-12.4],[-9.35,-13.35],[-15.6,-15.3]]) {
+  for(const [x,z] of [[-23,-13.4],[-18,-12.4],[-9.35,-13.35],[-15.6,-14.35]]) {
+    const start=parts.length
+    slot('palm',x,.02,z,x*.65,1.22)
     collision.circle(x,z,.2)
     disc(oak,x,1.5,z,.2,3,.12)
     for(let i=0;i<7;i++) {
       const a=i*2*Math.PI/7
       box(0x79ac44,x+.75*Math.cos(a),3,z-.75*Math.sin(a),2,.18,.55,a,-.26,.09)
     }
+    mark('palm',start)
   }
   // Low planting and a picket fence frame the upper overlook.
-  place([6.3,-11.55,-12],()=>{
+  place([5.9,-11.9,14],()=>{
+    const start=parts.length
+    for(const x of [-1.1,1.1]) slot('fence',x,upper,0,0,1,1.1)
     collision.box(0,0,4.45,.16)
     box(oak,0,upper+.42,0,4.45,.16,.12)
     for(let i=-5;i<=5;i++) box(oak,i*.42,upper+.39,0,.23,.8,.16,0,0,.06)
+    mark('fence',start)
   })
-  const hedges:Pose[] = [[-5.5,1.9,-55],[2.8,9.6,33],[6.4,2,50],[-3,17,22],
-    [12.6,8.6,41],[16,10,-18],[5.7,-8.3,20],[-16,-10,30],[-8,7,42],[10.6,-6.2,-32],[-21,-6,20],[2.6,-10,25],[13,-8.7,-10],[21,-12,35],[12,-21,22],[-21,4,-22],[5,19,55],[19,14,17]]
-  hedges.push([18.5,-8.7,-5],[23.5,-7.2,-15],[-14.1,-6.4,7],[-23.3,-1.95,32],
-    [7.4,-21.3,8],[19.5,-19.8,-5],[3.8,-17.8,-25],[-.4,-14.8,32])
-  for(const pose of hedges) place(pose,()=>{
-    for(let i=0;i<4;i++) {
-      collision.circle((i-1.5)*.51,0,.48)
-      const y=terraceHeight(...world(pose,(i-1.5)*.51,0))
-      ball(0x629b46,(i-1.5)*.51,y+.31,0,.48)
-      ball(i%2 ? 0xff9eab : 0xffed93,(i-1.5)*.51,y+.73,.11,.15)
-    }
-  })
-
-  // Bake the static blockout into one draw call for mobile.
-  const village = new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({vertexColors:true}))
-  village.castShadow = village.receiveShadow = true
-  return {village,collision}
+  for(const [x,z] of [[2.3,10.86],[3.3,10.4],[-3.8,9.6],[-4.6,8.9],[5.25,3.37],[5.58,2.87],
+    [-4.4,12.9],[-5.1,13.2],[10.5,-6.6],[11.4,-6.5],[13.6,4],[15.1,4.2]]) {
+    slot('flowers_01',x,terraceHeight(x,z),z,x*.83,.85)
+  }
+  function bake(geometry:T.BufferGeometry[]) {
+    const mesh=new T.Mesh(mergeGeometries(geometry),new T.MeshStandardMaterial({vertexColors:true}))
+    mesh.castShadow=mesh.receiveShadow=true
+    return mesh
+  }
+  const village=new T.Group()
+  const fallback=new Map<Model,T.Mesh>()
+  const replaceable=new Set<T.BufferGeometry>()
+  for(const [name,list] of placeholders) {
+    list.forEach(g=>replaceable.add(g))
+    const mesh=bake(list)
+    fallback.set(name,mesh)
+    village.add(mesh)
+  }
+  const surfaces=new Map<Finish,ReturnType<typeof bake>>()
+  for(const kind of new Set(finishes.values())){
+    const layer=parts.filter(g=>finishes.get(g)===kind && !replaceable.has(g))
+    if(!layer.length) continue
+    const mesh=bake(layer)
+    surfaces.set(kind,mesh)
+    village.add(mesh)
+  }
+  village.add(bake(parts.filter(g=>!replaceable.has(g) && !finishes.has(g))))
+  return {village,collision,slots,fallback,surfaces}
 }

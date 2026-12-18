@@ -8,12 +8,12 @@ export function createTerrain() {
   const terrain = new THREE.Group()
   const soil = new THREE.Mesh(
     new RoundedBoxGeometry(SIZE, 1.2, SIZE, 3, 0.3),
-    new THREE.MeshStandardMaterial({ color: 0xca8858 }),
+    new THREE.MeshStandardMaterial({ color: 0xd59d73 }),
   )
   soil.position.y = -0.88
   const grass = new THREE.Mesh(
     new RoundedBoxGeometry(SIZE, 0.45, SIZE, 3, 0.14),
-    new THREE.MeshStandardMaterial({ color: 0xb3d878 }),
+    new THREE.MeshStandardMaterial({ color: 0xb0d477 }),
   )
   grass.position.y = -0.23
   // The walkable surface is exactly y=0, including the outside cells.

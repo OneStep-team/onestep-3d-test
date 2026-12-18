@@ -5,7 +5,7 @@ import { surface } from './Village'
 const clamp = THREE.MathUtils.clamp
 
 export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: () => void,
-  collision: Collision, village: THREE.Mesh) {
+  collision: Collision, village: THREE.Group) {
   const camera = new THREE.PerspectiveCamera(55, 1, .05, 120)
   const player = new THREE.Group()
   player.position.set(spawn[0],0,spawn[1])
@@ -48,7 +48,7 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
     direction.subVectors(camera.position,target).normalize()
     sight.set(target,direction)
     sight.far=distance+.16
-    const hit=sight.intersectObject(village,false)[0]
+    const hit=sight.intersectObject(village,true)[0]
     const length=hit ? Math.max(.1, hit.distance-.16) : distance
     camera.position.copy(target).addScaledVector(direction,length)
     player.visible=length>.65

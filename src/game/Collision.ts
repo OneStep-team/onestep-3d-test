@@ -4,6 +4,16 @@ import { stairs, terraces, world, type Point, type Pose } from './Terraces'
 export const radius = .35
 export const spawn: Point = [-2,14]
 export const bridges: Pose[] = [[-5,-7,14],[3,-1.65,59],[8,5.5,-10]]
+// The GLB spans four metres along local Z. Scale both horizontal axes only.
+export const bridgeScale=1.25
+export const bridgeSize = {
+  length:4*bridgeScale,width:1.91*bridgeScale,rail:.892*bridgeScale,
+  post:.18*bridgeScale,entry:.07,rise:.43,
+}
+export function deck(along:number) {
+  const {length,entry,rise}=bridgeSize
+  return entry+rise*(1-(2*along/length)**2)
+}
 export function local(x:number,z:number,[cx,cz,angle]:Pose): Point {
   const c=Math.cos(angle*Math.PI/180), s=Math.sin(angle*Math.PI/180)
   return [(x-cx)*c-(z-cz)*s,(x-cx)*s+(z-cz)*c]
@@ -22,7 +32,8 @@ export class Collision {
   constructor(){
     for(const {outline} of terraces) this.line([...outline,outline[0]],0,'cliff')
     for(const pose of bridges) this.place(pose,()=>{
-      for(const side of [-1.16,1.16]) this.box(0,side,5,.15)
+      const {rail,length,post}=bridgeSize
+      for(const side of [-rail,rail]) this.box(0,side,length,post)
     })
     this.place(stairs,()=>{
       for(const side of [-1.38,1.38]) this.box(side,0,.15,7.6)
@@ -82,7 +93,7 @@ export class Collision {
       if(u*u+v*v >= (radius+o.r)**2) continue
       if(o.kind==='bank' && bridges.some(p=>{
         const [along,across]=local(x,z,p)
-        return Math.abs(along)<=2.55 && Math.abs(across)<=1.16
+        return Math.abs(along)<=bridgeSize.length/2+.05 && Math.abs(across)<=bridgeSize.rail
       })) continue
       if(o.kind==='cliff'){
         const [side,run]=local(x,z,stairs)
