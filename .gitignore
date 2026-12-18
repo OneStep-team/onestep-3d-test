@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.local
+.publish/
+glb/
+scripts/*.py
+preview.png
+.env*
