@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cellIndex, createTerrain, SIZE } from './Terrain'
 import { finishTerrain } from './Surfaces'
 import { createEnvironment,scenery,type ViewTarget } from './Environment'
+import { villageLight,contactMap,softenColors } from './Daylight'
 import { createWalk } from './Walk'
 import { createVillage } from './Village'
 import { disposeMesh,loadModels,models,type Model } from './Models'
@@ -13,23 +14,12 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
   const scene = new THREE.Scene()
   const { terrain, ground, cursor, grid } = createTerrain()
-  const sun = new THREE.DirectionalLight(0xffedd1, 1.7)
-  sun.position.set(22, 40, 16)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left:-39,right:39,top:39,bottom:-39,far:100 })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias = .04
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
-  renderer.shadowMap.autoUpdate = false
-  renderer.shadowMap.needsUpdate = true
-  scene.add(sun,new THREE.HemisphereLight(0xfffaff,0xffddbf,1.8))
-  const haze=new THREE.Fog(0xdceef9,10,62)
+  const {sun,haze}=villageLight(scene,renderer)
   grid.position.y = .068
   grid.visible = false
   const { village, collision, slots, fallback, surfaces } = createVillage()
   const disposeSurfaces=finishTerrain(ground,surfaces)
+  const contacts=contactMap(slots,ground,surfaces)
   scene.add(terrain,village)
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250)
@@ -134,6 +124,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     // Movement and camera controls already draw immediately.
     if(performance.now()-lastDraw>18) renderer.render(scene,walking?walk.camera:camera)
   })
+  softenColors(scene)
   walk.enable(true)
   resize()
   const observer = new ResizeObserver(resize)
@@ -162,6 +153,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     }
     loaded=result
     environment.bind(loaded)
+    loaded.forEach(softenColors)
     setModels(true)
     return [...loaded.keys()]
   })
@@ -200,6 +192,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
       disposed=true
       environment.dispose()
       disposeSurfaces()
+      contacts.dispose()
       loaded.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
       fallback.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
       mask?.material.map?.dispose()
