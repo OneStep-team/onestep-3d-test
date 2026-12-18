@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
-export const SIZE = 40
+export const SIZE = 52
 const half = SIZE / 2
 
 export function createTerrain() {

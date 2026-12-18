@@ -1,15 +1,14 @@
 import * as THREE from 'three'
-import { SIZE } from './Terrain'
+import { type Collision, radius, spawn } from './Collision'
 import { surface } from './Village'
 
 const clamp = THREE.MathUtils.clamp
-const radius=.35
-const limit=SIZE/2-radius
 
-export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: () => void) {
+export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: () => void,
+  collision: Collision, village: THREE.Mesh) {
   const camera = new THREE.PerspectiveCamera(55, 1, .05, 120)
   const player = new THREE.Group()
-  player.position.set(-2,0,14)
+  player.position.set(spawn[0],0,spawn[1])
   const startYaw = Math.atan2(-2,9)
   player.rotation.y = startYaw
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(radius, .7, 10, 24),
@@ -38,12 +37,21 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
   const pointers = new Map<number, THREE.Vector2>()
   let stickId: number | null = null
   let frame = 0, last = 0
+  const sight = new THREE.Raycaster()
+  const direction = new THREE.Vector3()
   function updateCamera() {
     target.copy(player.position)
     target.y += 1.07
     const horizontal = distance * Math.cos(pitch)
     camera.position.set(horizontal * Math.sin(yaw), distance * Math.sin(pitch),
       horizontal * Math.cos(yaw)).add(target)
+    direction.subVectors(camera.position,target).normalize()
+    sight.set(target,direction)
+    sight.far=distance+.16
+    const hit=sight.intersectObject(village,false)[0]
+    const length=hit ? Math.max(.1, hit.distance-.16) : distance
+    camera.position.copy(target).addScaledVector(direction,length)
+    player.visible=length>.65
     camera.lookAt(target)
     draw()
   }
@@ -68,8 +76,7 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
     }
     const dx = input.x * Math.cos(yaw) + input.y * Math.sin(yaw)
     const dz = -input.x * Math.sin(yaw) + input.y * Math.cos(yaw)
-    player.position.x=clamp(player.position.x+dx*dt,-limit,limit)
-    player.position.z=clamp(player.position.z+dz*dt,-limit,limit)
+    collision.move(player.position,dx*dt,dz*dt)
     player.position.y = surface(player.position.x, player.position.z)
     player.rotation.y = Math.atan2(-dx, -dz)
     updateCamera()

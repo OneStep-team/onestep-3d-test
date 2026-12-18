@@ -5,8 +5,18 @@ import { SIZE } from './game/Terrain'
 
 const grid = ref(false)
 const walking = ref(true)
+const mask = ref(false)
+function toggleMask() {
+  mask.value = !mask.value
+  world?.setMask(mask.value)
+}
+function resetView() {
+  if(mask.value) toggleMask()
+  world?.reset()
+}
 const stick = ref<HTMLElement>()
 function switchView() {
+  if(mask.value) toggleMask()
   walking.value = !walking.value
   world?.setWalking(walking.value)
 }
@@ -58,8 +68,10 @@ onUnmounted(() => world?.dispose())
         <span>{{ walking ? 'WASD 이동 · Shift 달리기 · 드래그 회전' : '드래그 회전 · 우클릭 이동 · 휠 확대' }}</span>
         <button :aria-pressed="grid" @click="toggleGrid">▦ 1m 격자</button>
         <button @click="switchView">{{ walking ? '탑뷰' : '걷기' }}</button>
-        <button @click="world?.reset()">{{ walking ? '↺ 처음 시점' : '마을 전경' }}</button>
+        <button v-if="!walking" :aria-pressed="mask" @click="toggleMask">충돌</button>
+        <button @click="resetView">{{ walking ? '↺ 처음 시점' : '마을 전경' }}</button>
       </footer>
+      <div v-if="mask" class="legend">빨간색은 지름 0.7m 캡슐의 중심이 들어갈 수 없는 곳</div>
       <div v-if="walking" class="hint">화면을 밀어 시점 회전<br>스틱을 끝까지 밀어 달리기</div>
     </template>
   </main>
@@ -109,6 +121,8 @@ button[aria-pressed=true] { color: white; background: #567c39 }
   transform: translate(var(--x, 0px), var(--y, 0px));
 }
 .hint { display: none; pointer-events: none }
+.legend { position: absolute; bottom: calc(6% + 64px); left: 50%; transform: translateX(-50%);
+  color: #9c302c; white-space: nowrap; background: #fff9e7; padding: 6px 10px; border-radius: 16px; font-size: 12px; pointer-events: none }
 @media (max-width: 380px) {
   footer button { padding-inline: 8px }
   .legend { font-size: 11px }
