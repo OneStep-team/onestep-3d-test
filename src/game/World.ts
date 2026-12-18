@@ -23,15 +23,39 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   renderer.shadowMap.needsUpdate = true
   grid.position.y = .068
   grid.visible = false
-  const village = createVillage()
+  const { village, collision } = createVillage()
   scene.add(new THREE.HemisphereLight(0xfffaff, 0xffddbf, 1.8), sun, terrain, village)
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250)
   const controls = new OrbitControls(camera, canvas)
   let walking = true
   controls.enabled = false
-  const walk = createWalk(canvas, stick, render)
+  const walk = createWalk(canvas, stick, render, collision, village)
   scene.add(walk.player)
+  // Project the player's exclusion area onto the plan only when requested.
+  let mask: THREE.Mesh<THREE.PlaneGeometry,THREE.MeshBasicMaterial> | undefined
+  function setMask(visible:boolean) {
+    if(visible && !mask) {
+      const n=SIZE*10
+      const pixels=new Uint8Array(n*n*4)
+      for(let row=0;row<n;row++) for(let col=0;col<n;col++){
+        const x=(col+.5)/10-SIZE/2, z=SIZE/2-(row+.5)/10
+        if(collision.blocked(x,z)) pixels.fill(255,4*(row*n+col),4*(row*n+col+1))
+      }
+      const map=new THREE.DataTexture(pixels,n,n)
+      map.needsUpdate=true
+      mask=new THREE.Mesh(new THREE.PlaneGeometry(SIZE,SIZE),
+        new THREE.MeshBasicMaterial({map,color:0xd43238,transparent:true,opacity:.48,
+          depthWrite:false,depthTest:false}))
+      mask.rotation.x=-Math.PI/2
+      mask.renderOrder=10
+      scene.add(mask)
+    }
+    if(mask) mask.visible=visible
+    controls.enableRotate=!visible
+    if(visible) reset(true)
+    else render()
+  }
   controls.maxPolarAngle = Math.PI * .46
   controls.minZoom = .6
   controls.maxZoom = 12
@@ -106,6 +130,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   canvas.addEventListener('pointerleave', leave)
 
   return {
+    setMask,
     reset() {
       if (walking) walk.reset()
       else reset()
@@ -122,6 +147,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
       render()
     },
     dispose() {
+      mask?.material.map?.dispose()
       walk.dispose()
       observer.disconnect()
       canvas.removeEventListener('pointermove', move)
