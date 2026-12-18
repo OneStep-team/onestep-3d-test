@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cellIndex, createTerrain, SIZE } from './Terrain'
 import { createWalk } from './Walk'
 import { createVillage } from './Village'
+import { disposeMesh,loadModels,models,type Model } from './Models'
 
 export type Cell = { x: number; z: number }
 
@@ -21,10 +22,11 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
+  scene.add(sun,new THREE.HemisphereLight(0xfffaff,0xffddbf,1.8))
   grid.position.y = .068
   grid.visible = false
-  const { village, collision } = createVillage()
-  scene.add(new THREE.HemisphereLight(0xfffaff, 0xffddbf, 1.8), sun, terrain, village)
+  const { village, collision, slots, fallback, surfaces } = createVillage()
+  scene.add(terrain,village)
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250)
   const controls = new OrbitControls(camera, canvas)
@@ -58,7 +60,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   }
   controls.maxPolarAngle = Math.PI * .46
   controls.minZoom = .6
-  controls.maxZoom = 12
+  controls.maxZoom = 26
   controls.screenSpacePanning = false
   controls.zoomToCursor = true
   const ray = new THREE.Raycaster()
@@ -129,7 +131,42 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   canvas.addEventListener('pointermove', move)
   canvas.addEventListener('pointerleave', leave)
 
+  let disposed=false
+  let loaded=new Map<Model,THREE.Object3D>()
+  function setModels(enabled:boolean) {
+    for(const [name,mesh] of loaded) {
+      const original=fallback.get(name)
+      if(original) village.remove(original)
+      village.remove(mesh)
+      if(enabled) village.add(mesh)
+      else if(original) village.add(original)
+    }
+    renderer.shadowMap.needsUpdate=true
+    render()
+  }
+  const ready=loadModels(slots).then(result=>{
+    if(disposed) {
+      result.forEach(disposeMesh)
+      return []
+    }
+    loaded=result
+    setModels(true)
+    return [...loaded.keys()]
+  })
+
   return {
+    setModels, ready,
+    inspect(name:Model) {
+      const {focus:[x,z,angle],height,span}=models[name]
+      const a=THREE.MathUtils.degToRad(angle+18)
+      controls.target.set(x,height,z)
+      const highView=/^(flowers|foliage|rock)_/.test(name)
+      camera.position.set(65*Math.sin(a),highView?52:25,65*Math.cos(a)).add(controls.target)
+      camera.zoom=Math.min(controls.maxZoom,Math.min(camera.right,camera.top*.69)*2/span)
+      camera.updateProjectionMatrix()
+      controls.update()
+      render()
+    },
     setMask,
     reset() {
       if (walking) walk.reset()
@@ -147,6 +184,9 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
       render()
     },
     dispose() {
+      disposed=true
+      loaded.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
+      fallback.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
       mask?.material.map?.dispose()
       walk.dispose()
       observer.disconnect()

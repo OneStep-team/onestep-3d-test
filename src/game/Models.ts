@@ -1,0 +1,104 @@
+import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { type Pose, playground } from './Terraces'
+
+export const models = {
+  bus_stop: { label:'정류장', focus:[17,-14.65,-9], height:4.5, span:7 },
+  fence: { label:'울타리', focus:[5.9,-11.9,14], height:3.6, span:6 },
+  pine: { label:'소나무', focus:[21,13,0], height:2, span:7 },
+  palm: { label:'야자수', focus:[-18,-12.4,150], height:1.5, span:7 },
+  flowers_01: { label:'꽃', focus:[2.8,10.64,-54], height:.18, span:2.65 },
+} satisfies Record<string,{label:string;focus:Pose;height:number;span:number}>
+
+export type Model = keyof typeof models
+export type Slot = {name:Model; matrix:T.Matrix4}
+export const names = Object.keys(models) as Model[]
+
+// Checkouts without local GLBs still run.
+const urls = import.meta.glob<string>(
+  '../../assets/blender_lab/han_glb/glb/{bus_stop,fence,pine,palm,flowers_01}.glb',
+  {query:'?url', import:'default', eager:true},
+)
+
+export function modelUrl(name:string) {
+  const file=name
+  return urls['../../assets/blender_lab/han_glb/glb/'+file+'.glb']
+}
+
+export function disposeMesh(root:T.Object3D) {
+  const textures=new Set<T.Texture>()
+  root.traverse(mesh=>{
+    if(!(mesh instanceof T.Mesh)) return
+    if(mesh instanceof T.InstancedMesh) mesh.dispose()
+    mesh.geometry.dispose()
+    for(const material of [mesh.material].flat()){
+      for(const value of Object.values(material)) if(value instanceof T.Texture) textures.add(value)
+      material.dispose()
+    }
+  })
+  textures.forEach(t=>{t.dispose();t.image?.close?.()})
+}
+
+// Bake solid colors per vertex, retaining separate glossy and matte batches.
+export function batch(root:T.Group, name:Model, slots:Slot[]) {
+  root.updateMatrixWorld(true)
+  const groups=new Map<string,{parts:T.BufferGeometry[],source:T.MeshStandardMaterial}>()
+  root.traverse(o=>{
+    if(!(o instanceof T.Mesh)) return
+    const m=o.material
+    if(!(m instanceof T.MeshStandardMaterial) || m.map || m.transparent || m.vertexColors)
+      throw new Error('Unsupported material in '+name)
+    const key=[m.roughness,m.metalness,m.side].join('/')
+    if(!groups.has(key)) groups.set(key,{parts:[],source:m})
+    const g=o.geometry.clone().applyMatrix4(o.matrixWorld)
+    const colors=new Float32Array(g.attributes.position.count*3)
+    for(let i=0;i<colors.length;i+=3) m.color.toArray(colors,i)
+    g.setAttribute('color',new T.BufferAttribute(colors,3))
+    groups.get(key)!.parts.push(g)
+  })
+  if(!groups.size) throw new Error('Empty model: '+name)
+  const group=new T.Group()
+  group.name=name
+  for(const {source,parts} of groups.values()){
+    const material=source.clone()
+    material.vertexColors=true
+    material.color.set(0xffffff)
+    const mesh=new T.InstancedMesh(mergeGeometries(parts),material,slots.length)
+    slots.forEach(({matrix},i)=>mesh.setMatrixAt(i,matrix))
+    mesh.castShadow=mesh.receiveShadow=true
+    mesh.computeBoundingBox()
+    group.add(mesh)
+  }
+  return group
+}
+
+export async function loadModels(slots:Slot[]) {
+  const loader=new GLTFLoader()
+  const loaded=new Map<Model,T.Object3D>()
+  await Promise.all(names.map(async name=>{
+    const url=modelUrl(name)
+    if(!url) return
+    try {
+      const {scene}=await loader.loadAsync(url)
+      const placements=slots.filter(s=>s.name===name)
+      // Single placements keep their imported materials and textures.
+      if(placements.length===1 && name!=='bus_stop'){
+        scene.applyMatrix4(placements[0].matrix)
+        scene.traverse(o=>{
+          if(o instanceof T.Mesh) o.castShadow=o.receiveShadow=true
+        })
+        loaded.set(name,scene)
+        return
+      }
+      try {
+        loaded.set(name,batch(scene,name,placements))
+      } finally {
+        disposeMesh(scene)
+      }
+    } catch(error) {
+      console.warn('GLB 로딩 실패',name,error)
+    }
+  }))
+  return loaded
+}

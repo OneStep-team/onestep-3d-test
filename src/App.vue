@@ -2,20 +2,41 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { createWorld, type Cell } from './game/World'
 import { SIZE } from './game/Terrain'
+import { models,names,type Model } from './game/Models'
+
+const available=ref<Model[] | null>(null)
+const useModels=ref(true)
+const focus=ref<Model | ''>('')
+function compare(){
+  useModels.value=!useModels.value
+  world?.setModels(useModels.value)
+}
+function inspect(){
+  if (!focus.value) return
+  if (mask.value) toggleMask()
+  if (walking.value) {
+    walking.value=false
+    world?.setWalking(false)
+  }
+  world?.inspect(focus.value)
+}
 
 const grid = ref(false)
 const walking = ref(true)
 const mask = ref(false)
 function toggleMask() {
+  if (!mask.value) focus.value=''
   mask.value = !mask.value
   world?.setMask(mask.value)
 }
 function resetView() {
+  focus.value=''
   if(mask.value) toggleMask()
   world?.reset()
 }
 const stick = ref<HTMLElement>()
 function switchView() {
+  focus.value=''
   if(mask.value) toggleMask()
   walking.value = !walking.value
   world?.setWalking(walking.value)
@@ -33,6 +54,15 @@ let world: ReturnType<typeof createWorld> | undefined
 onMounted(() => {
   try {
     world = createWorld(canvas.value!, stick.value!, value => cell.value = value)
+    world.ready.then(result=>{
+      available.value=result
+      const requested=new URLSearchParams(location.search).get('model')
+      const selected=result.find(name=>name===requested)
+      if(selected){
+        focus.value=selected
+        inspect()
+      }
+    })
   } catch (error) {
     console.error(error)
     failed.value = true
@@ -64,6 +94,15 @@ onUnmounted(() => world?.dispose())
           <i>X {{ cell?.x ?? '–' }}</i><em>Z {{ cell?.z ?? '–' }}</em>
         </span>
       </section>
+      <div class="models">
+        <button :disabled="!available?.length" :aria-pressed="!!available?.length && useModels" @click="compare">
+          {{ !available ? 'GLB 로딩…' : !available.length ? 'GLB 없음' : useModels ? 'GLB '+available.length+'/'+names.length : '블록아웃' }}
+        </button>
+        <select v-if="available" v-model="focus" aria-label="모델 가까이 보기" @change="inspect">
+          <option disabled value="">가까이 보기</option>
+          <option v-for="name in names" :key="name" :value="name" :disabled="!available.includes(name)">{{ models[name].label }}</option>
+        </select>
+      </div>
       <footer>
         <span>{{ walking ? 'WASD 이동 · Shift 달리기 · 드래그 회전' : '드래그 회전 · 우클릭 이동 · 휠 확대' }}</span>
         <button :aria-pressed="grid" @click="toggleGrid">▦ 1m 격자</button>
@@ -78,11 +117,31 @@ onUnmounted(() => world?.dispose())
 </template>
 
 <style>
+.models {
+  display:flex; align-items:center; gap:4px; position:absolute;
+  top:calc(4% + 70px); right:4%; background:#fff9e7; padding:4px 9px 4px 4px;
+  border-radius:28px; box-shadow:0 3px 0 #695e3920;
+}
+.models select { background:#fff9e7; border:0; color:inherit; font:inherit; min-height:36px; cursor:pointer }
+.motion { width:40px; padding-inline:0; font-weight:800 }
+@media (max-width:960px) {
+  .walking .models { top:calc(140px + env(safe-area-inset-top)) }
+}
+@media (max-width:600px) {
+  .models { right:auto; left:50%; transform:translateX(-50%); top:calc(96px + env(safe-area-inset-top)); white-space:nowrap }
+  .walking .models { top:calc(52px + env(safe-area-inset-top)) }
+  main:not(.walking) header { display:none }
+  main:not(.walking) section { top:calc(8px + env(safe-area-inset-top)) }
+  main:not(.walking) .models { top:calc(52px + env(safe-area-inset-top)) }
+}
+@media (max-height:500px) and (min-width:601px) {
+  .models, .walking .models { top:calc(66px + env(safe-area-inset-top)); right:2% }
+}
 main {
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   touch-action: none; overflow: hidden; position: relative;
   height: 100dvh;
-  background: linear-gradient(#abdafa, #e5f5ff 64%, #fff6dc);
+  background: linear-gradient(#a7d6fc, #d6edff 46%, #fff4dc);
   color: #48452f;
   font: 600 14px system-ui, sans-serif;
 }

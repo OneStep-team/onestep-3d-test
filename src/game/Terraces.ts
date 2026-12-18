@@ -7,6 +7,16 @@ export const falls: Pose = [-5,-11,-32]
 export const rise = 1.6
 export const reach = 3.85
 
+// Move the whole playground, including the bench and close-up camera targets.
+const playgroundZ=0
+export const playground = {
+  swing:[-14.2,-1.6+playgroundZ,22],
+  slide:[-10.95,.45+playgroundZ,48],
+  sandpit:[-14.95,2.7+playgroundZ,28],
+  seesaw:[-10.7,3.45+playgroundZ,24],
+  bench:[-17.8,2+playgroundZ,108],
+} satisfies Record<string,Pose>
+
 export function world([x,z,angle]:Pose,u:number,v:number):Point {
   const a=T.MathUtils.degToRad(angle)
   return [x+u*Math.cos(a)+v*Math.sin(a),z-u*Math.sin(a)+v*Math.cos(a)]
