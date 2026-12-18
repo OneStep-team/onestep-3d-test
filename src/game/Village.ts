@@ -232,6 +232,7 @@ export function createVillage() {
   })
   for (const pose of bridges) place(pose,()=>{
     const start=parts.length
+    slot('bridge',0,bridgeSize.entry,0,Math.PI/2,1,bridgeScale,bridgeScale)
     const {length,width,rail,post}=bridgeSize
     for(let i=-6;i<=6;i++) {
       const t = i*length/13, y = deck(t)
@@ -241,12 +242,15 @@ export function createVillage() {
         box(wood,t,y+.61,s,length/13+.035,.12,.12)
       }
     }
+    mark('bridge',start)
   })
 
   // Central square with tiered fountain and seating.
   disc(0xc5aa8c,0,.025,5,5.15,.05)
   disc(stone,0,.05,5,4.94,.025)
   finishes.set(parts[parts.length-1],'square')
+  const fountainStart=parts.length
+  slot('fountain',0,.0625,5)
   collision.circle(0,5,1.8)
   disc(cream,0,.235,5,1.8,.36)
   disc(water,0,.42,5,1.37,.045)
@@ -255,21 +259,26 @@ export function createVillage() {
   disc(water,0,1.32,5,.76,.05)
   disc(0x9edff2,0,1.63,5,.09,.67,.045)
   ball(0xb5eaff,0,1.96,5,.11)
+  mark('fountain',fountainStart)
   function bench(x:number,z:number,angle:number) {
     const start=parts.length
+    slot('bench',x,surface(x,z),z,angle)
     collision.box(x-.044*Math.sin(angle),z-.044*Math.cos(angle),1.85,.76,angle)
     box(oak,x,.45,z,1.95,.16,.62,angle)
     box(wood,x-.27*Math.sin(angle),.83,z-.27*Math.cos(angle),1.95,.52,.12,angle)
     for(const s of [-.72,.72]) box(wood,x+s*Math.cos(angle),.21,z-s*Math.sin(angle),.14,.42,.51,angle)
+    mark('bench',start)
   }
   for(const a of [-1.12,.48,1.98,-2.68]) {
     bench(-4*Math.sin(a),5-4*Math.cos(a),a)
     const x=-4.75*Math.sin(a+.28),z=5-4.75*Math.cos(a+.28)
     const start=parts.length
+    slot('streetlamp',x,surface(x,z),z,a)
     collision.circle(x,z,.2)
     disc(0x594d43,x,1,z,.075,2)
     box(0xffedab,x,2.14,z,.31,.45,.31)
     add(new T.ConeGeometry(.35,.28,4),0x594d43,x,2.5,z)
+    mark('streetlamp',start)
   }
 
   // Dimensions are in each GLB's local coordinates. Keep the entrance clear
@@ -370,6 +379,7 @@ export function createVillage() {
   // Playground equipment opens onto the curved approach from the plaza.
   place(playground.swing,()=>{
     const start=parts.length
+    slot('swing',0,0,0)
     collision.box(0,0,3.55,1.79)
     for(const x of [-1.7,1.7]) {
       for(const s of [-1,1]) add(new T.BoxGeometry(.15,2.85,.15).rotateX(s*.31),0x458bab,x,1.36,s*.43)
@@ -379,15 +389,18 @@ export function createVillage() {
       for(const s of [-.32,.32]) disc(wood,x+s,1.6,0,.036,2.14)
       box(oak,x,.55,0,.85,.14,.44)
     }
+    mark('swing',start)
   })
   place(playground.slide,()=>{
     const start=parts.length
     // Centre the offset ladder and chute along the diagonal play lane.
+    slot('slide',-.15,0,0,-Math.PI/2,.83)
     collision.box(.77,0,1.92,.96)
     collision.box(-.95,0,1.54,.69)
     box(0xffbe38,0,1,0,3.4,.19,1,0,.54)
     for(const z of [-.46,.46]) box(0x498aac,1.4,1,z,.13,2.3,.13)
     for(let i=1;i<=5;i++) box(0x498aac,1.4,.36*i,0,.12,.1,.98)
+    mark('slide',start)
   })
   place(playground.sandpit,()=>{
     collision.box(0,0,3.1,2)
