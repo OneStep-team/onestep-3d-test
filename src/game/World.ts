@@ -1,0 +1,215 @@
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { cellIndex, createTerrain, SIZE } from './Terrain'
+import { finishTerrain } from './Surfaces'
+import { createEnvironment,scenery,type ViewTarget } from './Environment'
+import { villageLight,contactMap,softenColors } from './Daylight'
+import { createWalk } from './Walk'
+import { createVillage } from './Village'
+import { disposeMesh,loadModels,models,type Model } from './Models'
+
+export type Cell = { x: number; z: number }
+
+export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, report: (cell: Cell | null) => void) {
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
+  const scene = new THREE.Scene()
+  const { terrain, ground, cursor, grid } = createTerrain()
+  const {sun,haze}=villageLight(scene,renderer)
+  grid.position.y = .068
+  grid.visible = false
+  const { village, collision, slots, fallback, surfaces } = createVillage()
+  const disposeSurfaces=finishTerrain(ground,surfaces)
+  const contacts=contactMap(slots,ground,surfaces)
+  scene.add(terrain,village)
+
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250)
+  const controls = new OrbitControls(camera, canvas)
+  let walking = true
+  controls.enabled = false
+  const walk = createWalk(canvas, stick, render, collision, village)
+  scene.add(walk.player)
+  // Project the player's exclusion area onto the plan only when requested.
+  let mask: THREE.Mesh<THREE.PlaneGeometry,THREE.MeshBasicMaterial> | undefined
+  function setMask(visible:boolean) {
+    if(visible && !mask) {
+      const n=SIZE*10
+      const pixels=new Uint8Array(n*n*4)
+      for(let row=0;row<n;row++) for(let col=0;col<n;col++){
+        const x=(col+.5)/10-SIZE/2, z=SIZE/2-(row+.5)/10
+        if(collision.blocked(x,z)) pixels.fill(255,4*(row*n+col),4*(row*n+col+1))
+      }
+      const map=new THREE.DataTexture(pixels,n,n)
+      map.needsUpdate=true
+      mask=new THREE.Mesh(new THREE.PlaneGeometry(SIZE,SIZE),
+        new THREE.MeshBasicMaterial({map,color:0xd43238,transparent:true,opacity:.48,
+          depthWrite:false,depthTest:false}))
+      mask.rotation.x=-Math.PI/2
+      mask.renderOrder=10
+      scene.add(mask)
+    }
+    if(mask) mask.visible=visible
+    controls.enableRotate=!visible
+    if(visible) reset(true)
+    else render()
+  }
+  controls.maxPolarAngle = Math.PI * .46
+  controls.minZoom = .6
+  controls.maxZoom = 26
+  controls.screenSpacePanning = false
+  controls.zoomToCursor = true
+  const ray = new THREE.Raycaster()
+  const pointer = new THREE.Vector2()
+  let inside = false
+
+  let lastDraw=0
+  function render() {
+    lastDraw=performance.now()
+    scene.fog=walking ? haze : null
+    if (walking) {
+      cursor.visible = false
+      const { x, z } = walk.player.position
+      report({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 })
+      renderer.render(scene, walk.camera)
+      return
+    }
+    camera.updateMatrixWorld()
+    ray.setFromCamera(pointer, camera)
+    const point = inside && grid.visible ? ray.intersectObject(ground)[0]?.point : null
+    cursor.visible = !!point
+    if (point) {
+      const x = cellIndex(point.x)
+      const z = cellIndex(point.z)
+      cursor.position.set(x + .5, .025, z + .5)
+      report({ x, z })
+    } else report(null)
+    renderer.render(scene, camera)
+  }
+  function move(event: PointerEvent) {
+    if (walking) return
+    const rect = canvas.getBoundingClientRect()
+    pointer.set(2 * (event.clientX - rect.left) / rect.width - 1,
+      1 - 2 * (event.clientY - rect.top) / rect.height)
+    inside = true
+    render()
+  }
+  function leave() {
+    if (walking) return
+    inside = false
+    render()
+  }
+  function reset(top = false) {
+    controls.target.set(0, top ? 0 : 4.4, 0)
+    camera.position.set(0, 80, top ? 0 : 121)
+    camera.zoom = top ? .9 : Math.min(1.26, camera.right / (SIZE/2 + 1.5))
+    camera.updateProjectionMatrix()
+    controls.update()
+    render()
+  }
+  function resize() {
+    const { clientWidth: w, clientHeight: h } = canvas
+    if (!w || !h) return
+    const units = SIZE / Math.min(w * .88, Math.max(h * .5, h - 175))
+    camera.right = w * units / 2
+    camera.left = -camera.right
+    camera.top = h * units / 2
+    camera.bottom = -camera.top
+    camera.updateProjectionMatrix()
+    walk.camera.aspect = w / h
+    walk.camera.updateProjectionMatrix()
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.setSize(w, h, false)
+    render()
+  }
+  const environment=createEnvironment(scene,surfaces.get('river')!.material,()=>{
+    // Movement and camera controls already draw immediately.
+    if(performance.now()-lastDraw>18) renderer.render(scene,walking?walk.camera:camera)
+  })
+  softenColors(scene)
+  walk.enable(true)
+  resize()
+  const observer = new ResizeObserver(resize)
+  observer.observe(canvas)
+  controls.addEventListener('change', render)
+  canvas.addEventListener('pointermove', move)
+  canvas.addEventListener('pointerleave', leave)
+
+  let disposed=false
+  let loaded=new Map<Model,THREE.Object3D>()
+  function setModels(enabled:boolean) {
+    for(const [name,mesh] of loaded) {
+      const original=fallback.get(name)
+      if(original) village.remove(original)
+      village.remove(mesh)
+      if(enabled) village.add(mesh)
+      else if(original) village.add(original)
+    }
+    renderer.shadowMap.needsUpdate=true
+    render()
+  }
+  const ready=loadModels(slots).then(result=>{
+    if(disposed) {
+      result.forEach(disposeMesh)
+      return []
+    }
+    loaded=result
+    environment.bind(loaded)
+    loaded.forEach(softenColors)
+    setModels(true)
+    return [...loaded.keys()]
+  })
+
+  return {
+    setModels, ready,
+    setMotion:environment.setEnabled,
+    inspect(name:ViewTarget) {
+      const {focus:[x,z,angle],height,span}={...models,...scenery}[name]
+      const a=THREE.MathUtils.degToRad(angle+18)
+      controls.target.set(x,height,z)
+      const highView=/^(flowers|foliage|rock)_/.test(name)||name in scenery
+      camera.position.set(65*Math.sin(a),highView?52:25,65*Math.cos(a)).add(controls.target)
+      camera.zoom=Math.min(controls.maxZoom,Math.min(camera.right,camera.top*.69)*2/span)
+      camera.updateProjectionMatrix()
+      controls.update()
+      render()
+    },
+    setMask,
+    reset() {
+      if (walking) walk.reset()
+      else reset()
+    },
+    setWalking(value: boolean) {
+      walking = value
+      inside = false
+      controls.enabled = !value
+      walk.enable(value)
+      if (!value) reset(true)
+    },
+    setGrid(visible: boolean) {
+      grid.visible = visible
+      render()
+    },
+    dispose() {
+      disposed=true
+      environment.dispose()
+      disposeSurfaces()
+      contacts.dispose()
+      loaded.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
+      fallback.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
+      mask?.material.map?.dispose()
+      walk.dispose()
+      observer.disconnect()
+      canvas.removeEventListener('pointermove', move)
+      canvas.removeEventListener('pointerleave', leave)
+      controls.removeEventListener('change', render)
+      controls.dispose()
+      sun.shadow.dispose()
+      scene.traverse(object => {
+        if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) {
+          object.geometry.dispose()
+          object.material.dispose()
+        }
+      })
+      renderer.dispose()
+    },
+  }
+}
