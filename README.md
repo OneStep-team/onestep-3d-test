@@ -1,55 +1,131 @@
 # 한걸음 · 3D 마을 실험실
 
-Vue 3와 Three.js로 마을을 직접 걸어 보며 길의 폭, 카메라 시야, 건물 사이의 간격을 검증하는 웹 프로젝트입니다. 52 × 52m 맵에 분수 광장, 놀이터, 빵집과 마을회관을 배치했습니다. 폭포 아래에서 갈라진 물길은 해변과 광장 쪽으로 이어집니다.
+52 × 52m 마을을 걸으며 건물, 길, 식생의 간격과 캐릭터 시점을 확인하는 Vue 3 + Three.js 프로젝트입니다. **STEP 12까지 완료**했습니다. 다음 작업은 개별 GLB를 다듬고 마을에서 배치와 충돌을 다시 확인하는 일입니다.
 
-![분수 광장을 중심으로 집과 놀이터, 빵집, 회관, 폭포가 배치된 마을 전경](docs/screenshots/step-4.png)
+![STEP 12 이후 마을 전경과 조작 메뉴](docs/screenshots/team-overview.png)
 
-## 실행하기
+**처음이라면** [설치와 실행](#start) → [마을과 단독 보기](#preview) → [모델 수정 요청](#request) 순서로 따라오세요. **개발 과정은 [단계별 PR의 실행 화면 사진](#history)을 봐 주세요.**
 
-**[STEP 5 소스 보기](https://github.com/OneStep-team/onestep-3d-test/tree/feat/%235-collision)** · [충돌 검사 코드](https://github.com/OneStep-team/onestep-3d-test/blob/feat/%235-collision/scripts/check-layout.mjs)
+<a id="start"></a>
 
-`main`에는 개발 기록과 화면을 모았습니다. 아래 명령은 이동과 충돌 검증까지 포함한 STEP 5 브랜치를 받습니다. Node.js 22.14와 npm, WebGL 2를 지원하는 브라우저에서 확인했습니다.
+## 1. 처음 설치하고 실행하기
+
+[Git](https://git-scm.com/downloads), [Node.js](https://nodejs.org/), [VS Code](https://code.visualstudio.com/)를 설치하고 VS Code를 다시 엽니다. Node.js 22.14.0과 Chrome에서 확인했습니다. npm은 Node.js에 포함됩니다. 모델 확인에는 Blender가 필요 없습니다.
+
+1. VS Code에서 **터미널 → 새 터미널**을 선택합니다. 저장할 폴더에서 아래 두 줄을 한 줄씩 실행합니다.
+
+   ```sh
+   git clone https://github.com/OneStep-team/onestep-3d-test.git
+   cd onestep-3d-test
+   ```
+
+2. **파일 → 폴더 열기**에서 방금 받은 `onestep-3d-test` 폴더를 엽니다. 왼쪽에 `package.json`과 `assets`가 보이면 맞습니다. 명령 팔레트의 **Git: Clone**에 위 저장소 주소를 붙여 넣고 열어도 됩니다.
+3. 이 폴더에서 **터미널 → 새 터미널**을 다시 열고 아래 명령을 실행합니다. 첫 설치와 `package-lock.json`이 바뀐 뒤에 필요합니다.
+
+   ```sh
+   npm ci
+   ```
+
+4. 왼쪽 **실행 및 디버그**(▶🐞)에서 **한걸음 마을** 또는 **GLB 단독 보기**를 선택한 뒤 **F5**를 누릅니다. 브라우저가 열리면 로딩이 끝날 때까지 기다립니다. [실행 설정](.vscode/launch.json)이 포함돼 있습니다.
+5. 종료는 VS Code의 빨간 정지 버튼 또는 터미널에서 **Ctrl+C**입니다. 다음부터는 폴더를 열고 F5만 누르면 됩니다.
+
+**터미널로 실행하려면** F5 대신 다음 명령을 사용합니다. 서버는 하나만 실행해도 두 화면을 모두 볼 수 있습니다.
 
 ```sh
-git clone --branch "feat/#5-collision" https://github.com/OneStep-team/onestep-3d-test.git
-cd onestep-3d-test
-npm ci
-npm run dev
+npm run dev -- --host localhost --port 5174
 ```
 
-터미널에 표시되는 로컬 주소를 엽니다. 시작 지점에서 앞으로 걸으면 분수 광장에 도착합니다. **탑뷰 → 마을 전경**으로 전체 지형을 살펴보고 **걷기**로 돌아오면 이동한 위치가 유지됩니다.
+Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.cmd`를 사용하세요. 예를 들어 `npm.cmd ci`를 실행합니다. 5174 포트가 사용 중이면 터미널의 **Local** 주소를 기준으로 아래 링크의 포트를 바꾸세요. HTML 파일을 더블 클릭하거나 Live Server로 열면 모델 로더가 동작하지 않습니다.
 
-| 동작 | 모바일 | PC |
-| --- | --- | --- |
-| 걷기와 달리기 | 왼쪽 스틱을 끝까지 밀면 달리기 | WASD와 Shift |
-| 카메라 회전 | 화면 드래그 | 마우스 드래그 |
-| 확대와 축소 | 두 손가락으로 벌리기와 오므리기 | 휠 |
-| 배치 확인 | 탑뷰에서 격자 또는 충돌 선택 | 탑뷰에서 격자 또는 충돌 선택 |
+<a id="preview"></a>
 
-## 단계별 개발 기록
+## 2. 마을과 단독 보기
 
-| 단계 | 바뀐 점 | 이슈 | PR | 화면 |
-| --- | --- | --- | --- | --- |
-| STEP 1 | 과일나무와 2m 잔디 블록으로 조명과 카메라 확인 | [#1](https://github.com/OneStep-team/onestep-3d-test/issues/1) | [#6](https://github.com/OneStep-team/onestep-3d-test/pull/6) | [보기](docs/screenshots/step-1.png) |
-| STEP 2 | 40m 평지에 1m 격자와 칸 좌표 표시 | [#2](https://github.com/OneStep-team/onestep-3d-test/issues/2) | [#7](https://github.com/OneStep-team/onestep-3d-test/pull/7) | [보기](docs/screenshots/step-2.png) |
-| STEP 3 | 모바일 조이스틱과 3인칭 카메라 연결 | [#3](https://github.com/OneStep-team/onestep-3d-test/issues/3) | [#8](https://github.com/OneStep-team/onestep-3d-test/pull/8) | [보기](docs/screenshots/step-3.png) |
-| STEP 4 | 52m로 확장하고 다리 세 곳과 계단식 지형 배치 | [#4](https://github.com/OneStep-team/onestep-3d-test/issues/4) | [#9](https://github.com/OneStep-team/onestep-3d-test/pull/9) | [보기](docs/screenshots/step-4.png) |
-| STEP 5 | 충돌 처리와 11개 목적지의 도달 가능성 검사 | [#5](https://github.com/OneStep-team/onestep-3d-test/issues/5) | [#10](https://github.com/OneStep-team/onestep-3d-test/pull/10) | [보기](docs/screenshots/step-5.png) |
-
-각 PR은 직전 단계에서 달라진 부분을 보여 줍니다. 첫 PR의 기준 브랜치는 `dev`입니다. 이전 Git 기록이 없는 STEP 1~4는 개발 기록과 현재 소스를 바탕으로 재구성했습니다. 각 화면은 해당 단계의 빌드를 브라우저에서 실행해 캡처했습니다.
-
-## 충돌과 보행 검증
-
-| 분수 앞에서 멈춘 캡슐 | 탑뷰의 충돌 범위 |
+| 확인할 것 | 서버를 켠 뒤 열기 |
 | --- | --- |
-| ![분수 접근](docs/screenshots/step-5-walk.png) | ![장애물, 물과 절벽의 진입 제한 영역](docs/screenshots/step-5.png) |
+| 캐릭터 시점에서 출발 | [마을 걷기](http://localhost:5174/) |
+| 전체 배치와 동선 | [마을 전경](http://localhost:5174/?view=overview) |
+| 원하는 파일만 회전하고 확대 | [단독 뷰어](http://localhost:5174/viewer.html) |
+| 같은 모델을 두 화면에서 비교 | [분수 단독](http://localhost:5174/viewer.html?model=fountain) · [광장에 놓인 분수](http://localhost:5174/?model=fountain) |
+| 건물 크기와 입구 | [주택](http://localhost:5174/?model=cottage) · [빵집](http://localhost:5174/?model=bakery) · [마을회관](http://localhost:5174/?model=town_hall) |
+| 환경 애니메이션 | [폭포](http://localhost:5174/?model=waterfall) · [두 갈래 물길](http://localhost:5174/?model=outlet) · [해변](http://localhost:5174/?model=beach) |
 
-빨간 영역은 지름 0.7m 캡슐의 중심이 들어갈 수 없는 곳입니다. 나무는 줄기를 기준으로 막고, 물 위에서는 다리 난간 안쪽을 통과할 수 있습니다.
+### 분수로 연습하기
 
-- `npm test`는 시작점에서 10cm 간격으로 경로를 탐색합니다. 광장, 주택, 놀이 공간, 해변, 빵집, 회관, 정류장 등 11개 지점과 장애물 충돌을 검사합니다.
-- 다리와 계단은 5cm 간격으로 통과 가능한 폭을 확인합니다. 해변 쪽 다리는 최소 1.95m, 나머지 두 다리는 최소 2.10m, 회관 계단은 최소 2.55m입니다.
-- `npm run build`는 TypeScript 검사와 Vite 프로덕션 빌드를 실행합니다.
+1. 마을에서 **GLB 24/24**가 뜨면 **가까이 보기 → 분수**를 선택합니다. 숫자는 마을에 연결한 모델 종류입니다. 주황색 캡슐은 시점과 통로 폭을 확인하는 임시 캐릭터입니다.
+2. **단독 보기**를 누릅니다. 위 목록에서 [GLB 폴더](assets/blender_lab/han_glb/glb)의 **97개 파일**을 선택할 수 있습니다. **정면 · 측면 · 기본 시점**으로 모양을 확인하고 화면의 가로 × 높이 × 깊이(m)를 기록합니다. 화면에 맞춰 자동으로 확대하므로 크기는 표시된 숫자로 비교합니다.
+3. **마을에서 보기**로 같은 모델의 실제 위치를 확인합니다. **그 외 GLB**는 아직 마을에 연결되지 않아 **마을 전경**으로 돌아갑니다. 마을에서만 물과 바람 애니메이션을 적용합니다.
+4. **GLB 24/24**를 누르면 기본 도형인 **블록아웃**으로 바뀝니다. 다시 누르면 복원됩니다. **Ⅱ / ▶**는 환경만 멈추거나 재생합니다. 기기의 동작 줄이기가 켜져 있으면 처음에는 정지 상태입니다.
 
-## 다음 단계
+| 파일 한 개를 볼 때 | 마을에서 비교할 때 |
+| --- | --- |
+| ![단독 뷰어에서 분수 크기와 형태 확인](docs/screenshots/team-single.png) | ![광장 안의 분수와 벤치 사이 간격 확인](docs/screenshots/team-fountain.png) |
 
-현재 마을은 기본 도형으로 만든 블록아웃입니다. 다음 단계에서는 GLB 모델을 일부 배치해 크기, 충돌 범위, 실기기 성능을 비교합니다. 원본 GLB와 Blender 제작 스크립트는 이 저장소에 포함하지 않았습니다.
+### 걸어 보고 간격 재기
+
+- **PC**에서 WASD로 이동하고 Shift로 달립니다. 드래그로 카메라를 돌립니다. **터치 화면**에서는 왼쪽 스틱을 밀고 화면을 드래그합니다. 스틱을 끝까지 밀면 달립니다.
+- **탑뷰 → 마을 전경**에서 전체를 봅니다. 드래그로 회전, 우클릭 드래그로 이동, 휠로 확대합니다. **1m 격자** 한 칸은 1 × 1m입니다.
+- **탑뷰 → 충돌**의 빨간 영역은 지름 0.7m 캐릭터의 중심이 들어갈 수 없는 곳입니다. 출입문, 다리, 계단 옆에 지나갈 공간이 있는지 살핍니다. **걷기**로 돌아가 실제로 걸어 보세요.
+
+<a id="request"></a>
+
+## 3. 다음 작업과 수정 요청 방법
+
+**STEP 13 · 개별 GLB 다듬기** — 한 번에 한 모델씩 정면과 측면을 비교합니다. 따뜻한 베이지, 연두, 하늘색과 둥근 모서리, 단순한 로우폴리 형태를 기준으로 합니다. 분수부터 검토하고 나무, 다리, 건물로 넓혀 가는 순서를 제안합니다.
+
+**STEP 14 · 마을에 다시 적용하기** — 교체한 모델마다 바닥 높이, 방향, 주변 간격, 충돌, 그림자와 애니메이션을 확인합니다. 시소와 모래놀이대는 현재 기본 도형입니다. 새 GLB를 배치할 때도 같은 순서로 확인합니다.
+
+**수정을 요청하는 팀원**은 파일명과 원하는 변화, 유지할 부분을 알려 주세요. 단독 보기와 마을 화면을 한 장씩 붙이면 위치와 크기를 확인하기 쉽습니다. 아래 문장을 복사해 바꿔 쓰세요.
+
+> `fountain.glb`의 석재 테두리를 조금 더 둥글고 밝은 베이지색으로 다듬어 주세요. 현재 크기 3.60 × 1.70 × 3.60m와 광장 중심 위치, 물줄기 움직임은 유지해 주세요. 적용 후 벤치 사이를 한 바퀴 걸을 수 있는지 확인하고 정면, 측면, 마을 배치 전후 사진을 PR에 올려 주세요.
+
+### 직접 교체하는 사람을 위한 순서
+
+1. 작업 중인 변경을 먼저 저장하고 최신 `main`에서 작업 브랜치를 만듭니다.
+
+   ```sh
+   git switch main
+   git pull --ff-only
+   git switch -c feat/refine-fountain
+   ```
+
+2. [assets/blender_lab/han_glb/glb](assets/blender_lab/han_glb/glb) 안의 대상 파일을 **같은 이름**으로 교체합니다. 저장소 밖 폴더나 별도 다운로드는 필요 없습니다. 일반적으로 1단위는 1m, Y축은 위, 정면은 +Z입니다. 기존 모델의 바닥 기준점, 크기와 축을 먼저 확인하세요.
+3. 단독 뷰어에서 **파일 다시 읽기**를 누르고 마을은 새로고침합니다. 새 파일이 목록에 없으면 서버를 재시작합니다. 새 파일을 폴더에 넣으면 단독 목록에는 나타나지만 마을에 자동 배치되지는 않습니다.
+4. 아래 표에서 해당 항목을 점검한 뒤 `npm test`와 `npm run build`를 실행합니다. 테스트는 주요 목적지 접근, 장애물, 다리 판자 높이, 식생과 길·물의 겹침 등을 검사합니다. 모델의 외형과 카메라 가림은 직접 비교해야 합니다.
+5. `git status`로 파일을 확인하고 수정한 GLB와 필요한 코드만 커밋합니다. GitHub에서 작업 브랜치로 PR을 열고 이슈 번호, 크기 변화, 테스트 결과와 전후 사진을 첨부합니다.
+
+| 바뀐 내용 | 함께 확인할 곳 |
+| --- | --- |
+| 새 모델, 파일명, 가까이 보기 | [Models.ts](src/game/Models.ts)의 모델 목록, GLB 경로 목록, `focus`·`height`·`span`. 반복 모델은 단색 재질을 묶으므로 텍스처나 투명 재질을 추가했다면 로딩 경고도 확인합니다. |
+| 위치, 회전, 스케일, 대체 도형 | [Village.ts](src/game/Village.ts)의 `lots`, `place`, `slot`, `mark`와 충돌 도형. 놀이터와 단차는 [Terraces.ts](src/game/Terraces.ts)에서 맞춥니다. |
+| 통로 폭과 지면 높이 | [Collision.ts](src/game/Collision.ts)의 `bridgeSize`, `deck` 및 [배치 검사](scripts/check-layout.mjs)의 개수와 접근 좌표. 다리 3곳은 같은 GLB를 사용합니다. |
+| 분수·그네·식생의 움직임 | [Environment.ts](src/game/Environment.ts). 분수의 `Jets` 메시와 `fountain_55BBD0` 재질, 그네의 `Seat` 메시와 회전축 높이 2.23m가 바뀌면 연결 코드도 수정합니다. |
+| 그림자와 바닥 질감 | [Daylight.ts](src/game/Daylight.ts)의 `footprints`와 [Surfaces.ts](src/game/Surfaces.ts). 마을의 고정 그림자는 모델 전환 때 갱신됩니다. |
+| 꽃과 지형 | 마을의 `flowers_01`은 `flowers_01_natural.glb`를 사용합니다. `flowers_07`, `flowers_15`는 마을에서만 받침을 숨기고 4cm 내립니다. 강, 해변, 폭포는 마을 코드로 구성해 동명 GLB를 교체해도 지형은 그대로입니다. |
+
+### 실행이 안 될 때
+
+- `npm`을 찾지 못하면 Node.js 설치 후 VS Code를 완전히 다시 엽니다. `package.json`이 없다는 메시지가 나오면 열어 둔 폴더를 확인합니다.
+- 화면이 비어 있으면 WebGL 2를 지원하는 최신 브라우저에서 하드웨어 가속을 확인합니다. `GLB 없음` 또는 개수가 부족하면 폴더와 파일명 대소문자, 브라우저 개발자 도구의 Console에서 `GLB 로딩 실패`를 확인합니다.
+- 모델이 작아 보이거나 떠 있으면 단독 화면의 치수와 마을의 1m 격자를 비교한 뒤 배치의 높이와 스케일을 점검합니다. 변경 전후를 비교할 때는 같은 시점에서 환경을 잠시 멈춥니다.
+
+<a id="history"></a>
+
+## 4. STEP 1~12 개발 기록
+
+**각 PR 본문의 실행 화면 사진**에서 단계별 변화를 확인할 수 있습니다. STEP 6~12는 당시 캡처와 함께 한 작업 트리의 코드를 기능별로 나눠 기록했습니다. 실행은 이 저장소의 최신 `main`에서 진행하세요.
+
+| STEP | 작업 | 이슈 | 실행 화면 |
+| --- | --- | --- | --- |
+| 1 | 첫 장면과 카메라 | [#1](https://github.com/OneStep-team/onestep-3d-test/issues/1) | [PR #6 사진](https://github.com/OneStep-team/onestep-3d-test/pull/6) |
+| 2 | 1m 격자와 좌표 | [#2](https://github.com/OneStep-team/onestep-3d-test/issues/2) | [PR #7 사진](https://github.com/OneStep-team/onestep-3d-test/pull/7) |
+| 3 | 모바일 조작과 3인칭 시점 | [#3](https://github.com/OneStep-team/onestep-3d-test/issues/3) | [PR #8 사진](https://github.com/OneStep-team/onestep-3d-test/pull/8) |
+| 4 | 마을 배치와 계단식 지형 | [#4](https://github.com/OneStep-team/onestep-3d-test/issues/4) | [PR #9 사진](https://github.com/OneStep-team/onestep-3d-test/pull/9) |
+| 5 | 충돌 영역과 보행 경로 | [#5](https://github.com/OneStep-team/onestep-3d-test/issues/5) | [PR #10 사진](https://github.com/OneStep-team/onestep-3d-test/pull/10) |
+| 6 | GLB 로딩과 블록아웃 비교 | [#11](https://github.com/OneStep-team/onestep-3d-test/issues/11) | [PR #18 사진](https://github.com/OneStep-team/onestep-3d-test/pull/18) |
+| 7 | 지형 질감과 자연광 적용 | [#12](https://github.com/OneStep-team/onestep-3d-test/issues/12) | [PR #19 사진](https://github.com/OneStep-team/onestep-3d-test/pull/19) |
+| 8 | 건물과 과일나무 배치 및 단독 뷰어 | [#13](https://github.com/OneStep-team/onestep-3d-test/issues/13) | [PR #20 사진](https://github.com/OneStep-team/onestep-3d-test/pull/20) |
+| 9 | 광장과 놀이터 공공시설 교체 | [#14](https://github.com/OneStep-team/onestep-3d-test/issues/14) | [PR #21 사진](https://github.com/OneStep-team/onestep-3d-test/pull/21) |
+| 10 | 놀이터 이동과 강변 식생 배치 | [#15](https://github.com/OneStep-team/onestep-3d-test/issues/15) | [PR #22 사진](https://github.com/OneStep-team/onestep-3d-test/pull/22) |
+| 11 | 물길과 자연환경 애니메이션 | [#16](https://github.com/OneStep-team/onestep-3d-test/issues/16) | [PR #23 사진](https://github.com/OneStep-team/onestep-3d-test/pull/23) |
+| 12 | 마을과 모델 뷰어의 조명 및 색감 통일 | [#17](https://github.com/OneStep-team/onestep-3d-test/issues/17) | [PR #24 사진](https://github.com/OneStep-team/onestep-3d-test/pull/24) |

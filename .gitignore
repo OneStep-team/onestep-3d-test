@@ -2,7 +2,9 @@ node_modules/
 dist/
 *.local
 .publish/
-glb/
+/glb/
+/assets/blender_lab/han_glb/glb/*
+!/assets/blender_lab/han_glb/glb/*.glb
 scripts/*.py
 preview.png
 .env*

@@ -9,6 +9,7 @@
 header,footer,nav{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px}
 header,footer{padding:12px;background:#fffbeded;gap:10px 20px}strong{font-size:18px}
 button,select{font:inherit;font-weight:650;border:0;background:#e7edcf;color:#424731;padding:10px 15px;border-radius:22px;cursor:pointer}
+a{color:#466139;font-weight:700;text-underline-offset:3px}select{max-width:88vw}
 [aria-pressed=true]{background:#466139;color:white}
 main{position:relative;min-height:0;flex:1}canvas{width:100%;height:100%;display:block;touch-action:none}
 output{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#fffdf0dc;border-radius:18px;padding:7px 13px;white-space:nowrap;font-size:13px;pointer-events:none}
@@ -18,7 +19,7 @@ small{font-size:13px}@media(max-width:600px){strong{display:none}header,footer{p
 <body>
 <header><strong>한걸음 · 마을 모델</strong>
 <select aria-label="모델 선택"></select>
-<button id="refresh">파일 다시 읽기</button></header>
+<button id="refresh">파일 다시 읽기</button><a id="village" href="./">마을 전경</a></header>
 <main><canvas></canvas><output>모델 준비 중…</output></main>
 <footer><nav><button id="front">정면</button><button id="side">측면</button><button id="reset">기본 시점</button></nav>
 <small>드래그로 회전 · 휠이나 두 손가락으로 확대</small></footer>

@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { createWorld, type Cell } from './game/World'
 import { SIZE } from './game/Terrain'
-import { models,names,type Model } from './game/Models'
+import { modelFile,models,names,type Model } from './game/Models'
 import { scenery,type ViewTarget } from './game/Environment'
 
 const available=ref<Model[] | null>(null)
@@ -12,6 +12,11 @@ const motion=ref(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 function toggleMotion(){
   motion.value=!motion.value
   world?.setMotion(motion.value)
+}
+function viewerLink(){
+  const name=focus.value
+  return name && names.includes(name as Model)
+    ? './viewer.html?model='+modelFile(name) : './viewer.html'
 }
 function compare(){
   useModels.value=!useModels.value
@@ -69,6 +74,9 @@ onMounted(() => {
       if(selected){
         focus.value=selected
         inspect()
+      } else if(new URLSearchParams(location.search).get('view')==='overview'){
+        switchView()
+        resetView()
       }
     })
   } catch (error) {
@@ -111,6 +119,7 @@ onUnmounted(() => world?.dispose())
           <option v-for="(view,name) in scenery" :key="name" :value="name">{{ view.label }}</option>
           <option v-for="name in names" :key="name" :value="name" :disabled="!available.includes(name)">{{ models[name].label }}</option>
         </select>
+        <a class="viewer" :href="viewerLink()">단독 보기</a>
         <button class="motion" :aria-label="motion?'환경 애니메이션 일시정지':'환경 애니메이션 재생'" @click="toggleMotion">{{ motion?'Ⅱ':'▶' }}</button>
       </div>
       <footer>
@@ -132,7 +141,9 @@ onUnmounted(() => world?.dispose())
   top:calc(4% + 70px); right:4%; background:#fff9e7; padding:4px 9px 4px 4px;
   border-radius:28px; box-shadow:0 3px 0 #695e3920;
 }
-.models select { background:#fff9e7; border:0; color:inherit; font:inherit; min-height:36px; cursor:pointer }
+.viewer { color:#466139; font-weight:700; padding:10px 4px; text-underline-offset:3px; white-space:nowrap }
+.models { max-width:96vw; box-sizing:border-box }
+.models select { min-width:0; background:#fff9e7; border:0; color:inherit; font:inherit; min-height:36px; cursor:pointer }
 .motion { width:40px; padding-inline:0; font-weight:800 }
 @media (max-width:960px) {
   .walking .models { top:calc(140px + env(safe-area-inset-top)) }

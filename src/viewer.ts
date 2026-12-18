@@ -2,14 +2,27 @@ import * as T from 'three'
 import { daylight,softenColors } from './game/Daylight'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { modelUrl, models, names } from './game/Models'
+import { modelFile, models, names } from './game/Models'
 
 const canvas=document.querySelector('canvas')!
 const select=document.querySelector('select')!
-for(const name of names){
-  if(modelUrl(name)) select.add(new Option(models[name].label,name))
+// Keep the full file catalogue in the viewer entry only. Fetch one model at a time.
+const files=import.meta.glob<string>('../assets/blender_lab/han_glb/glb/*.glb',
+  {query:'?url',import:'default',eager:true})
+const urls=new Map(Object.entries(files).map(([path,url])=>[path.split('/').pop()!.slice(0,-4),url]))
+const placed=new Map(names.map(name=>[modelFile(name),name]))
+const village=document.querySelector<HTMLAnchorElement>('#village')!
+for(const inUse of [true,false]){
+  const group=document.createElement('optgroup')
+  group.label=inUse?'마을에 배치됨':'그 외 GLB'
+  for(const file of [...urls.keys()].sort()){
+    const name=placed.get(file)
+    if(Boolean(name)!==inUse)continue
+    group.append(new Option(name?models[name].label+' · '+file:file,file))
+  }
+  select.append(group)
 }
-select.value='cottage'
+if(urls.has('cottage'))select.value='cottage'
 const status=document.querySelector('output')!
 const button=(id:string)=>document.getElementById(id) as HTMLButtonElement
 const scene=new T.Scene()
@@ -54,16 +67,23 @@ async function show(){
   const id=++serial
   const name=select.value
   const file=name+'.glb'
-  history.replaceState(null,'','?model='+name)
+  const model=placed.get(name)
+  village.textContent=model?'마을에서 보기':'마을 전경'
+  village.href=model?'./?model='+encodeURIComponent(model):'./?view=overview'
+  history.replaceState(null,'','?model='+encodeURIComponent(name))
   status.textContent=file+' 불러오는 중…'
   if(current){scene.remove(current);dispose(current);current=undefined;render()}
   try{
-    const url=modelUrl(name)
+    const url=urls.get(name)
     if(!url) throw new Error('Missing '+file)
     const gltf=await loader.loadAsync(url+(url.includes('?')?'&':'?')+'t='+Date.now())
     if(id!==serial){dispose(gltf.scene);return}
     const bounds=new T.Box3().setFromObject(gltf.scene,true)
     const sphere=bounds.getBoundingSphere(new T.Sphere())
+    if(!Number.isFinite(sphere.radius)||sphere.radius<=0){
+      dispose(gltf.scene)
+      throw new Error('Empty model: '+file)
+    }
     const group=new T.Group()
     softenColors(gltf.scene)
     group.add(gltf.scene)
