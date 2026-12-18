@@ -17,12 +17,12 @@ export const names = Object.keys(models) as Model[]
 
 // Checkouts without local GLBs still run.
 const urls = import.meta.glob<string>(
-  '../../assets/blender_lab/han_glb/glb/{bus_stop,fence,pine,palm,flowers_01}.glb',
+  '../../assets/blender_lab/han_glb/glb/{bus_stop,fence,pine,palm,flowers_01_natural}.glb',
   {query:'?url', import:'default', eager:true},
 )
 
 export function modelUrl(name:string) {
-  const file=name
+  const file=name==='flowers_01'?'flowers_01_natural':name
   return urls['../../assets/blender_lab/han_glb/glb/'+file+'.glb']
 }
 

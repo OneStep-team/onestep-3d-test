@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cellIndex, createTerrain, SIZE } from './Terrain'
+import { finishTerrain } from './Surfaces'
 import { createWalk } from './Walk'
 import { createVillage } from './Village'
 import { disposeMesh,loadModels,models,type Model } from './Models'
@@ -23,9 +24,11 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
   scene.add(sun,new THREE.HemisphereLight(0xfffaff,0xffddbf,1.8))
+  const haze=new THREE.Fog(0xdceef9,10,62)
   grid.position.y = .068
   grid.visible = false
   const { village, collision, slots, fallback, surfaces } = createVillage()
+  const disposeSurfaces=finishTerrain(ground,surfaces)
   scene.add(terrain,village)
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250)
@@ -68,6 +71,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   let inside = false
 
   function render() {
+    scene.fog=walking ? haze : null
     if (walking) {
       cursor.visible = false
       const { x, z } = walk.player.position
@@ -185,6 +189,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     },
     dispose() {
       disposed=true
+      disposeSurfaces()
       loaded.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
       fallback.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
       mask?.material.map?.dispose()
