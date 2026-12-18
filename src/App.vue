@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { createWorld } from './game/World'
+import { createWorld, type Cell } from './game/World'
+import { SIZE } from './game/Terrain'
+
+const grid = ref(true)
+const cell = ref<Cell | null>(null)
+function toggleGrid() {
+  grid.value = !grid.value
+  world?.setGrid(grid.value)
+}
 
 const canvas = ref<HTMLCanvasElement>()
 const failed = ref(false)
@@ -8,7 +16,7 @@ let world: ReturnType<typeof createWorld> | undefined
 
 onMounted(() => {
   try {
-    world = createWorld(canvas.value!)
+    world = createWorld(canvas.value!, value => cell.value = value)
   } catch (error) {
     console.error(error)
     failed.value = true
@@ -19,7 +27,7 @@ onUnmounted(() => world?.dispose())
 
 <template>
   <main>
-    <canvas ref="canvas" aria-label="잔디 블록 · 드래그로 시점 회전"></canvas>
+    <canvas ref="canvas" aria-label="마을 평지 · 드래그로 시점 회전"></canvas>
     <header>
       <svg width="34" height="34" viewBox="0 0 36 36" fill="#82a741" aria-hidden="true">
         <path d="M17 32Q17 23 14 21Q0 21 2 7Q16 6 17 18Q18 2 34 4Q35 21 20 21L21 32Z"/>
@@ -28,8 +36,16 @@ onUnmounted(() => world?.dispose())
     </header>
     <aside v-if="failed" role="alert">3D 화면을 열 수 없어요. 브라우저의 WebGL 2 지원을 확인해 주세요.</aside>
     <template v-else>
+      <section>
+        <b>{{ SIZE }} × {{ SIZE }} m</b>
+        <span v-if="grid">칸 좌표
+          <i>X {{ cell?.x ?? '–' }}</i><em>Z {{ cell?.z ?? '–' }}</em>
+        </span>
+      </section>
       <footer>
-        <span>드래그로 회전 · 휠로 확대</span>
+        <span>드래그 회전 · 우클릭 이동 · 휠 확대</span>
+        <button :aria-pressed="grid" @click="toggleGrid">▦ 1m 격자</button>
+        <button @click="world?.reset(true)">탑뷰</button>
         <button @click="world?.reset()">↺ 처음 시점</button>
       </footer>
     </template>
