@@ -4,6 +4,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { type Pose, playground } from './Terraces'
 
 export const models = {
+  fountain: { label:'분수', focus:[0,5,0], height:1.05, span:6.6 },
+  bridge: { label:'다리', focus:[8,5.5,-10], height:.6, span:7.5 },
+  bench: { label:'벤치', focus:[-1.85,1.45,28], height:.6, span:4.5 },
+  streetlamp: { label:'가로등', focus:[3.54,1.83,-48], height:1.35, span:5 },
+  swing: { label:'그네', focus:playground.swing, height:1.3, span:6.2 },
+  slide: { label:'미끄럼틀', focus:playground.slide, height:1.1, span:5.6 },
   cottage: { label:'주택', focus:[-12.2,11,36], height:2, span:7.8 },
   bakery: { label:'빵집', focus:[14.5,-.7,-31], height:2, span:7.9 },
   town_hall: { label:'마을회관', focus:[9.4,-16.55,-17], height:6.15, span:8.6 },
@@ -22,7 +28,7 @@ export const names = Object.keys(models) as Model[]
 
 // Checkouts without local GLBs still run.
 const urls = import.meta.glob<string>(
-  '../../assets/blender_lab/han_glb/glb/{cottage,bakery,town_hall,apple_tree,orange_tree,bus_stop,fence,pine,palm,flowers_01_natural}.glb',
+  '../../assets/blender_lab/han_glb/glb/{fountain,bridge,bench,streetlamp,swing,slide,cottage,bakery,town_hall,apple_tree,orange_tree,bus_stop,fence,pine,palm,flowers_01_natural}.glb',
   {query:'?url', import:'default', eager:true},
 )
 

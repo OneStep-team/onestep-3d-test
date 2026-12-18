@@ -15,7 +15,27 @@ try {
   const { collision,slots,fallback,surfaces }=createVillage()
   const groundRay=new Raycaster(new Vector3(),new Vector3(0,-1,0))
   const keepClear=['soil','river','square'].map(kind=>surfaces.get(kind))
+  // Check each actual board against the walking surface when local assets exist.
+  const bridgeFile='assets/blender_lab/han_glb/glb/bridge.glb'
+  if(existsSync(bridgeFile)){
+    const bytes=Uint8Array.from(readFileSync(bridgeFile))
+    const {scene}=await new GLTFLoader().parseAsync(bytes.buffer,'')
+    const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0))
+    for(const {matrix} of slots.filter(s=>s.name==='bridge')){
+      scene.matrixAutoUpdate=false
+      scene.matrix.copy(matrix)
+      scene.updateMatrixWorld(true)
+      for(let i=0;i<20;i++){
+        ray.ray.origin.set(0,2,(i-9.5)*.2).applyMatrix4(matrix)
+        const [hit]=ray.intersectObject(scene,true)
+        assert(hit,'missing bridge board '+i)
+        assert(Math.abs(hit.point.y-surface(hit.point.x,hit.point.z))<.02,'deck mismatch '+i)
+      }
+    }
+    console.log('PASS GLB bridge boards')
+  }
   const counts={bus_stop:1,palm:4,pine:11,fence:2,flowers_01:12,
+    fountain:1,bridge:3,bench:5,streetlamp:4,swing:1,slide:1,
     cottage:1,bakery:1,town_hall:1,apple_tree:26,orange_tree:25}
   assert.equal(slots.length,Object.values(counts).reduce((sum,n)=>sum+n,0))
   for(const [name,count] of Object.entries(counts)){
