@@ -472,6 +472,65 @@ export function createVillage() {
     for(let i=-5;i<=5;i++) box(oak,i*.42,upper+.39,0,.23,.8,.16,0,0,.06)
     mark('fence',start)
   })
+  const hedges:Pose[] = [[-5.5,1.9,-55],[2.8,9.6,33],[12.3,12.1,65],[-1.9,18.15,18],
+    [12.6,8.6,41],[16,10,-18],[5.4,-7.57,10],[-21.9,-8.6,2],[-8,7,42],[10.6,-6.2,-32],[-21,-5.1,15],[2.6,-10,25],[13,-8.7,-10],[21,-12,35],[12,-21,22],[-21,4,-22],[5,19,55],[19,14,17]]
+  hedges.push([18.5,-8.7,-5],[23.5,-7.2,-15],[-15.65,-7.38,7],[-23.25,-1.05,12],
+    [7.4,-21.3,8],[18.85,-20.55,-5],[3.1,-17.8,-25],[1.1,-14.45,32])
+  for(const [index,pose] of hedges.entries()) place(pose,()=>{
+    for(const i of [-1,0,1]) {
+      const x=i*.72
+      const name=i!==0?'foliage_06':index%2?'foliage_12':'foliage_08'
+      const y=terraceHeight(...world(pose,x,0))
+      const size=i===0?(index%2?1.47:1.09):.9+.1*Math.sin(index+i)
+      slot(name,x,y,0,index+i*.91,size)
+      collision.circle(x,0,i===0?.46:.39)
+      const start=parts.length
+      ball(0x629b46,x,y+.31,0,i===0?.46:.39)
+      if(!i) ball(index%2 ? 0xff9eab : 0xffed93,x,y+.73,.11,.15)
+      mark(name,start)
+    }
+  })
+
+  // Pair stones with low flowers and grass. Only the stone blocks walking.
+  const banks:Pose[]=[[5.7,13.6,-28],[16.8,19.2,18],[-4.25,-.3,16],
+    [-20.8,5.3,-12],[22.3,-4.98,12],[2.5,22.5,6]]
+  const gardens:Pose[]=[[-12.5,4.1,8],[-7.6,10.5,-24],[14,9.1,17],
+    [-17.9,10.4,32],[20.65,15.52,24],[-5.85,12.35,22]]
+  for(const [index,pose] of [...banks,...gardens].entries()){
+    const large=index<banks.length
+    const rock=large?'rock_03':'rock_12'
+    const size=large?.82:1
+    const [x,z,angle]=pose
+    const y=terraceHeight(x,z)
+    slot(rock,x,y,z,rad(angle),size)
+    const start=parts.length
+    ball(0xafa89c,x,y+.14,z,large?.56:.4)
+    if(large) {
+      for(const side of [-1,1]){
+        const [u,v]=world(pose,side*.66,.06)
+        collision.circle(u,v,.28)
+        ball(0xc3b8a9,u,y+.06,v,.28)
+      }
+    }
+    collision.circle(x,z,large?.57:.45)
+    mark(rock,start)
+    const [fx,fz]=world(pose,large?-.57:.65,large?.79:.36)
+    slot(large?'flowers_15':'flowers_07',fx,terraceHeight(fx,fz),fz,rad(angle),.93)
+    for(const side of [-1,1]){
+      const [u,v]=world(pose,side*(large?.93:.62),side>0?-.4:.39)
+      slot('foliage_17',u,terraceHeight(u,v),v,index+side,.88)
+    }
+  }
+  for(const [i,[x,z]] of ([
+    [-16.2,3.5],[-10.1,3.55],[-17.1,-1.3],[-10.2,-4.3],
+    [-6.25,2.7],[5.45,7.3],[7.1,-10.6],[13.7,-8.2],
+    [-19.5,-7.5],[14.9,-18.3],[5.6,-22.7],[20.5,-22.6],
+    [19.7,4.7],[10.2,3.4],[-4.6,19.5],[.88,12.2],
+  ] as Point[]).entries()){
+    slot(i%2?'flowers_07':'flowers_15',x,terraceHeight(x,z),z,i*.81,.95)
+    slot('foliage_17',x+.51,terraceHeight(x+.51,z-.24),z-.24,i*.68,.75)
+  }
+
   for(const [x,z] of [[2.3,10.86],[3.3,10.4],[-3.8,9.6],[-4.6,8.9],[5.25,3.37],[5.58,2.87],
     [-4.4,12.9],[-5.1,13.2],[10.5,-6.6],[11.4,-6.5],[13.6,4],[15.1,4.2]]) {
     slot('flowers_01',x,terraceHeight(x,z),z,x*.83,.85)
