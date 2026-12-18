@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { daylight,softenColors } from './game/Daylight'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { modelUrl, models, names } from './game/Models'
@@ -15,10 +16,7 @@ const scene=new T.Scene()
 const camera=new T.PerspectiveCamera(34,1,.01,100)
 const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true})
 renderer.setPixelRatio(Math.min(2,devicePixelRatio))
-scene.add(new T.HemisphereLight(0xffffff,0xffddbf,1.8))
-const sun=new T.DirectionalLight(0xffedd1,1.7)
-sun.position.set(22,40,16)
-scene.add(sun)
+daylight(scene)
 const controls=new OrbitControls(camera,canvas)
 controls.enablePan=false
 controls.minDistance=1.12
@@ -67,6 +65,7 @@ async function show(){
     const bounds=new T.Box3().setFromObject(gltf.scene,true)
     const sphere=bounds.getBoundingSphere(new T.Sphere())
     const group=new T.Group()
+    softenColors(gltf.scene)
     group.add(gltf.scene)
     group.scale.setScalar(1/sphere.radius)
     group.position.copy(sphere.center).multiplyScalar(-1/sphere.radius)

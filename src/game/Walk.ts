@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { type Collision, radius, spawn } from './Collision'
+import { playerShade } from './Daylight'
 import { surface } from './Village'
 
 const clamp = THREE.MathUtils.clamp
@@ -17,10 +18,7 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
   const stripe = new THREE.Mesh(new THREE.CylinderGeometry(.354, .354, .115, 32),
     new THREE.MeshStandardMaterial({ color: 0xfff6cf }))
   stripe.position.y = .84
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(.49, 32),
-    new THREE.MeshBasicMaterial({ color: 0x344621, transparent: true, opacity: .25 }))
-  shadow.rotation.x = -Math.PI / 2
-  shadow.position.y = .035
+  const shadow = playerShade()
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(.15, .32, 3),
     new THREE.MeshBasicMaterial({ color: 0xfff9db }))
   arrow.rotation.x = -Math.PI / 2
@@ -171,6 +169,7 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
     },
     dispose() {
       stop()
+      shadow.material.map?.dispose()
       events.abort()
     },
   }
