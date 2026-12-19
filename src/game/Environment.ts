@@ -6,6 +6,7 @@ import type { Pose } from './Terraces'
 
 export const scenery={
   waterfall:{label:'폭포',focus:[-1.2,-15.9,-12],height:4.35,span:13.7},
+  river:{label:'강',focus:[4,0,4],height:.55,span:12},
   outlet:{label:'두 갈래 물길',focus:[-6.35,-9.35,-7],height:.7,span:12},
   beach:{label:'해변',focus:[-17,-16.6,155],height:.6,span:10},
 } satisfies Record<string,{label:string;focus:Pose;height:number;span:number}>
@@ -31,9 +32,13 @@ function attach(material:T.MeshStandardMaterial, time:Time, key:string, fx:Effec
 
 const water:Effect={
   sampleMap:true,
-  attributes:'attribute vec3 current;',
-  declarations:'varying vec3 vCurrent; varying vec3 vPoint;',
+  attributes:'attribute vec3 current; attribute vec2 channel;',
+  declarations:`varying vec3 vCurrent; varying vec3 vPoint; varying vec2 vChannel;
+    uniform bool hasRiver;
+    uniform sampler2D riverColor;
+    uniform sampler2D riverNormal;`,
   vertex:`
+    vChannel=channel;
     vCurrent=current;
     vPoint=position;
     if(current.z>3.5){
@@ -69,6 +74,25 @@ const water:Effect={
       vec3 b=texture2D(map,uv-flow*fract(phase+.5)).rgb;
       vec3 ripple=mix(a,b,abs(2.*phase-1.));
       diffuseColor.rgb*=ripple;
+      if(hasRiver && sea<.5){
+        // Mirror the painted reach at its ends to avoid a hard texture seam.
+        float along=vChannel.y;
+        float v=1.-abs(mod(along/8.,2.)-1.);
+        float bank=vChannel.x-.5;
+        float u=.45+.41*bank+.055*sin(4.9*v-2.)+.014*sin(along*3.-t);
+        vec3 paint=texture2D(riverColor,vec2(u,v+.005*sin(p.x*6.+t))).rgb;
+        vec2 st=vec2(bank,along*.21);
+        vec2 aN=texture2D(riverNormal,fract(st+vec2(t*.012,-t*.07))).rg;
+        vec2 bN=texture2D(riverNormal,fract(st*1.73-vec2(t*.035,t*.028))).rg;
+        float light=dot(aN+bN-1.,vec2(.16,.28));
+        vec3 pool=mix(vec3(.065,.36,.51),vec3(.34,.71,.68),smoothstep(.24,.5,abs(bank)));
+        diffuseColor.rgb=mix(pool,paint,.52)*(.84+.22*ripple+light);
+        diffuseColor.rgb+=.21*smoothstep(.46,.50,abs(bank));
+        // Use one world-space sample where the two ribbons meet under the falls.
+        float fork=1.-smoothstep(1.55,2.75,length(p-vec2(-5.65,-9.65)));
+        vec3 eddy=texture2D(riverColor,vec2(.45,.47)+(p+vec2(5.65,9.65))*.064+.01*sin(p.yx*5.+t)).rgb;
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.09,.36,.51),eddy,.52)*ripple,fork);
+      }
       float drift=sin(p.x*1.7+p.y*2.6+t*.43)+sin(p.y*3.4-t*.72);
       float crest=sin(p.x*2.2+p.y*14.-t*2.8+1.7*drift);
       float flicker=sin(p.x*6.1-p.y*3.+t*1.5+drift*2.)+sin(p.y*2.+p.x*4.3-t);
@@ -140,14 +164,24 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   let cascade:T.Group|undefined
   let falling:ReturnType<typeof hanWater>|undefined
   const imported={value:false}
+  const hasRiver={value:false}
+  const riverColor={value:null as T.Texture|null}
+  const riverNormal={value:null as T.Texture|null}
+  let channel:T.Group|undefined
   const compile=river.onBeforeCompile
   river.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)
-    shader.uniforms.hasCascade=imported
+    Object.assign(shader.uniforms,{hasCascade:imported,hasRiver,riverColor,riverNormal})
     shader.fragmentShader='uniform bool hasCascade;\n'+shader.fragmentShader
   }
   let fountain: ReturnType<typeof hanWater> | undefined
-  function bind(models:Map<Model,T.Object3D>,cascades?:T.Group){
+  function bind(models:Map<Model,T.Object3D>,cascades?:T.Group,stream?:T.Group){
+    channel=stream
+    const waterMesh=stream?.children[0]
+    if(waterMesh instanceof T.Mesh){
+      riverColor.value=waterMesh.material.map
+      riverNormal.value=waterMesh.material.normalMap
+    }
     if(cascades){
       cascade=cascades
       falling=hanWater(cascade)
@@ -186,6 +220,7 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   return {
     bind,
     setModels(enabled:boolean){
+      hasRiver.value=enabled && !!riverColor.value && !!riverNormal.value
       imported.value=enabled && !!cascade
       if(cascade)cascade.visible=enabled
     },
@@ -193,6 +228,7 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
     dispose(){
       cancelAnimationFrame(frame)
       document.removeEventListener('visibilitychange',sync)
+      if(channel)disposeMesh(channel)
       if(cascade){scene.remove(cascade);disposeMesh(cascade)}
       scene.remove(mist)
       mist.dispose()
