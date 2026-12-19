@@ -220,16 +220,6 @@ onUnmounted(() => world?.dispose())
 @media (max-height:500px) and (min-width:601px) {
   .models, .walking .models { top:calc(66px + env(safe-area-inset-top)); right:2% }
 }
-main {
-  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  touch-action: none; overflow: hidden; position: relative;
-  height: 100dvh;
-  background: linear-gradient(#a7d6fc, #d6edff 46%, #fff4dc);
-  color: #48452f;
-  font: 600 14px system-ui, sans-serif;
-}
-canvas { display: block; width: 100%; height: 100%; cursor: grab }
-canvas:active { cursor: grabbing }
 header, footer, aside, section {
   position: absolute; display: flex; align-items: center; gap: 10px;
   background: #fff9e7; padding: 12px 20px; border-radius: 36px;
@@ -250,18 +240,6 @@ button {
 }
 button:hover { background: #cde39b }
 button[aria-pressed=true] { color: white; background: #567c39 }
-.stick {
-  position: absolute; left: max(5%, env(safe-area-inset-left)); bottom: max(7%, env(safe-area-inset-bottom));
-  width: clamp(110px, 24vmin, 146px); aspect-ratio: 1; border-radius: 50%;
-  background: #38572b45; border: 3px solid #fffbe0ce; color: #fffbe0;
-  touch-action: none; cursor: move; box-shadow: 0 4px 18px #28371422;
-}
-.stick > * { pointer-events: none }
-.stick div {
-  position: absolute; inset: 31%; border-radius: 50%; background: #fff9e7;
-  box-shadow: 0 4px 0 #a4b471, 0 6px 12px #3d48144d;
-  transform: translate(var(--x, 0px), var(--y, 0px));
-}
 .hint { display: none; pointer-events: none }
 .legend { position: absolute; bottom: calc(6% + 64px); left: 50%; transform: translateX(-50%);
   color: #9c302c; white-space: nowrap; background: #fff9e7; padding: 6px 10px; border-radius: 16px; font-size: 12px; pointer-events: none }

@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "build:service": "vue-tsc --noEmit && vite build --mode service && node scripts/check-service.mjs",
+    "preview:service": "vite preview --mode service --host localhost --port 4175 --strictPort",
     "preview": "vite preview",
     "compact:props": "node scripts/compact-glb.mjs --props",
     "compact:water": "node scripts/compact-water.mjs",
