@@ -2,13 +2,14 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { waterLevel } from './Shore'
 import { falls, rise, reach } from './Terraces'
-const files=import.meta.glob<string>('../../assets/blender_lab/han_glb/glb/{waterfall,river,beach}.glb',
+const files=import.meta.glob<string>('../../assets/blender_lab/han_glb/{glb,water-compact}/{waterfall,river,beach}.glb',
   {query:'?url',import:'default',eager:true})
 
 // Decode only the water primitives. Each source tile also contains its own
 // terrain, vegetation and cut faces that would overlap the village.
-async function waterParts(name:string, accept:RegExp) {
-  const url=files['../../assets/blender_lab/han_glb/glb/'+name+'.glb']
+async function waterParts(name:string, accept:RegExp,compact:boolean) {
+  const folder=compact?'water-compact':'glb'
+  const url=files['../../assets/blender_lab/han_glb/'+folder+'/'+name+'.glb']
   if(!url)return
   const loader=new GLTFLoader()
   loader.register(parser=>({
@@ -24,14 +25,18 @@ async function waterParts(name:string, accept:RegExp) {
     }
   }))
   try {
+    if(compact){
+      const {MeshoptDecoder}=await import('three/addons/libs/meshopt_decoder.module.js')
+      loader.setMeshoptDecoder(MeshoptDecoder)
+    }
     return (await loader.loadAsync(url)).scene
   } catch(error) {
     console.warn('Using procedural water',url,error)
   }
 }
 
-export async function loadCascades(){
-  const source=await waterParts('waterfall',/^Fall_/)
+export async function loadCascades(compact=false){
+  const source=await waterParts('waterfall',/^Fall_/,compact)
   if(!source)return
   const group=new T.Group()
   group.name='Village cascades'
@@ -54,10 +59,10 @@ export async function loadCascades(){
   return group
 }
 
-export function loadRiver(){
-  return waterParts('river',/^Water_river$/)
+export function loadRiver(compact=false){
+  return waterParts('river',/^Water_river$/,compact)
 }
 
-export function loadSea(){
-  return waterParts('beach',/^Water_sea$/)
+export function loadSea(compact=false){
+  return waterParts('beach',/^Water_sea$/,compact)
 }
