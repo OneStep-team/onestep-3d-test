@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cellIndex, createTerrain, SIZE } from './Terrain'
 import { finishTerrain } from './Surfaces'
-import { loadCascades,loadRiver } from './Waterways'
+import { loadCascades,loadRiver,loadSea } from './Waterways'
 import { createEnvironment,scenery,type ViewTarget } from './Environment'
 import { villageLight,contactMap,softenColors } from './Daylight'
 import { createWalk } from './Walk'
@@ -148,15 +148,16 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     renderer.shadowMap.needsUpdate=true
     render()
   }
-  const ready=Promise.all([loadModels(slots),loadCascades(),loadRiver()]).then(([result,cascades,channel])=>{
+  const ready=Promise.all([loadModels(slots),loadCascades(),loadRiver(),loadSea()]).then(([result,cascades,channel,sea])=>{
     if(disposed) {
+      if(sea)disposeMesh(sea)
       if(channel)disposeMesh(channel)
       if(cascades)disposeMesh(cascades)
       result.forEach(disposeMesh)
       return []
     }
     loaded=result
-    environment.bind(loaded,cascades,channel)
+    environment.bind(loaded,cascades,channel,sea)
     if(cascades)softenColors(cascades)
     loaded.forEach(softenColors)
     setModels(true)

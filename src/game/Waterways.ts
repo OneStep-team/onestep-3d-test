@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { falls, rise, reach } from './Terraces'
-const files=import.meta.glob<string>('../../assets/blender_lab/han_glb/glb/{waterfall,river}.glb',
+const files=import.meta.glob<string>('../../assets/blender_lab/han_glb/glb/{waterfall,river,beach}.glb',
   {query:'?url',import:'default',eager:true})
 
 // Decode only the water primitives. Each source tile also contains its own
@@ -54,4 +54,8 @@ export async function loadCascades(){
 
 export function loadRiver(){
   return waterParts('river',/^Water_river$/)
+}
+
+export function loadSea(){
+  return waterParts('beach',/^Water_sea$/)
 }

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import { type Point, type Pose, stairs, falls, rise, reach, terraces, terraceHeight, tread, world, playground } from './Terraces'
+import { coast, type Point, type Pose, stairs, falls, rise, reach, terraces, terraceHeight, tread, world, playground } from './Terraces'
 import { SIZE } from './Terrain'
 import { Collision, bridges, bridgeSize, bridgeScale, deck, local } from './Collision'
 import type { Finish } from './Surfaces'
@@ -190,7 +190,7 @@ export function createVillage() {
   // Follow the beach around the west edge of the waterfall.
   slab([[-26,-26],[-2,-26],[-8.4,-13],[-9.4,-11.8],[-11.8,-10.9],
     [-14,-10.2],[-17,-9.4],[-22,-10.7],[-26,-11]],0,.02,sand)
-  const coast:Point[]=[[-26,-16],[-22,-15.5],[-18,-15.7],[-14,-17.1],[-11,-19],[-8,-22],[-6,-26]]
+
   // Fill the offshore side of the shore as well as its curved edge.
   for(let i=1;i<coast.length;i++){
     const [x,z]=coast[i-1], [u,v]=coast[i]
@@ -205,11 +205,10 @@ export function createVillage() {
 
   // The lowest plunge pool feeds both the village river and the beach outlet.
   const outlet:Point[]=[river[2],[-7.6,-9.55],[-9.95,-10.8],[-11.55,-13.1],
-    [-11.7,-15.5],[-13.4,-18.15]]
-  strip(outlet,3.38,0xe1ba8f,.024)
-  strip(outlet,2.95,water,.033)
-  // Break the surf line at the mouth and blend the last reach into the sea.
-  strip(outlet.slice(-3),2.96,water,.059)
+    [-11.7,-15.5],[-13.4,-18.15],[-14.35,-19.85]]
+  strip(outlet.slice(0,4),3.38,0xe1ba8f,.024)
+  // One continuous ribbon sits above the surf through the entire estuary.
+  strip(outlet,2.95,water,.062)
   disc(water,-5.65,.023,-9.65,1.78,.029)
 
   for(const {level,outline} of terraces) {

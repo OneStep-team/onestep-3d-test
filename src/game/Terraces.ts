@@ -2,6 +2,7 @@ import * as T from 'three'
 
 export type Point = [number,number]
 export type Pose = [x:number,z:number,degrees:number]
+export const coast:Point[]=[[-26,-16],[-22,-15.5],[-18,-15.7],[-14,-17.1],[-11,-19],[-8,-22],[-6,-26]]
 export const stairs: Pose = [9,-8.8,-23]
 export const falls: Pose = [-5,-11,-32]
 export const rise = 1.6

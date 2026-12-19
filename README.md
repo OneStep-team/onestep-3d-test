@@ -1,6 +1,6 @@
 # 한걸음 · 3D 마을 실험실
 
-52 × 52m 마을을 걸으며 건물, 길, 식생의 간격과 캐릭터 시점을 확인하는 Vue 3 + Three.js 프로젝트입니다. **STEP 13**에서는 분수, 폭포, 강, 해변 GLB에 물 애니메이션을 연결했습니다.
+52 × 52m 마을을 걸으며 건물, 길, 식생의 간격과 캐릭터 시점을 확인하는 Vue 3 + Three.js 프로젝트입니다. **STEP 14**에서는 폭포에서 마을과 바다로 갈라지는 물길에 GLB 물 애니메이션을 연결했습니다.
 
 ![STEP 12 이후 마을 전경과 조작 메뉴](docs/screenshots/team-overview.png)
 
@@ -48,7 +48,7 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 | 원하는 파일만 회전하고 확대 | [단독 뷰어](http://localhost:5174/viewer.html) |
 | 같은 모델을 두 화면에서 비교 | [분수 단독](http://localhost:5174/viewer.html?model=fountain) · [광장에 놓인 분수](http://localhost:5174/?model=fountain) |
 | 건물 크기와 입구 | [주택](http://localhost:5174/?model=cottage) · [빵집](http://localhost:5174/?model=bakery) · [마을회관](http://localhost:5174/?model=town_hall) |
-| 환경 애니메이션 | [폭포](http://localhost:5174/?model=waterfall) · [두 갈래 물길](http://localhost:5174/?model=outlet) · [해변](http://localhost:5174/?model=beach) |
+| 환경 애니메이션 | [폭포](http://localhost:5174/?model=waterfall) · [두 갈래 물길](http://localhost:5174/?model=outlet) · [강](http://localhost:5174/?model=river) · [하구](http://localhost:5174/?model=estuary) · [해변](http://localhost:5174/?model=beach) |
 
 ### 새 물 모델 네 가지 확인하기
 
@@ -56,7 +56,7 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 
 네 모델 중 하나를 열면 위쪽에 전환 버튼이 나타납니다. **Ⅱ 멈춤**으로 물을 정지하고 **▶ 재생**으로 다시 움직입니다. 동작 줄이기 설정이 켜져 있으면 재생 버튼을 눌러 시작하세요.
 
-분수는 마을 광장에도 배치했습니다. 폭포·강·해변은 나무와 바위, 지형이 포함된 독립 타일입니다. 마을의 **가까이 보기**에서 폭포·두 갈래 물길·해변을 선택하고 **단독 보기**를 누르면 각각 해당 타일이 열립니다. 마을 지형은 기존 길과 충돌 경계에 맞춰 코드로 생성합니다.
+분수는 마을 광장에도 배치했습니다. 폭포·강·해변은 나무와 바위, 지형이 포함된 독립 타일입니다. 마을의 **가까이 보기**에서 폭포·두 갈래 물길·해변을 선택하고 **단독 보기**를 누르면 각각 해당 타일이 열립니다. 마을은 기존 다리와 길을 유지하면서 폭포의 낙수와 물보라를 4단 절벽에 맞추고, 강과 바다의 색상 및 노멀 맵을 곡선 수면에 입힙니다. 물길을 따라가려면 **폭포 → 두 갈래 물길 → 강** 또는 **두 갈래 물길 → 하구 → 해변** 순서로 선택하세요.
 
 ### 분수로 연습하기
 
@@ -109,7 +109,7 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 | 통로 폭과 지면 높이 | [Collision.ts](src/game/Collision.ts)의 `bridgeSize`, `deck` 및 [배치 검사](scripts/check-layout.mjs)의 개수와 접근 좌표. 다리 3곳은 같은 GLB를 사용합니다. |
 | 분수·그네·식생의 움직임 | [Environment.ts](src/game/Environment.ts). [Water.ts](src/game/Water.ts)는 `Water_` 수면에 색상·노멀 맵을 사용하고 `Fall_`·`Jet_` 재질의 무늬를 이동합니다. 그네의 `Seat` 메시와 회전축 높이 2.23m가 바뀌면 연결 코드도 수정합니다. |
 | 그림자와 바닥 질감 | [Daylight.ts](src/game/Daylight.ts)의 `footprints`와 [Surfaces.ts](src/game/Surfaces.ts). 마을의 고정 그림자는 모델 전환 때 갱신됩니다. |
-| 꽃과 지형 | 마을의 `flowers_01`은 `flowers_01_natural.glb`를 사용합니다. `flowers_07`, `flowers_15`는 마을에서만 받침을 숨기고 4cm 내립니다. 강, 해변, 폭포는 마을 코드로 구성해 동명 GLB를 교체해도 지형은 그대로입니다. |
+| 꽃과 지형 | 마을의 `flowers_01`은 `flowers_01_natural.glb`를 사용합니다. `flowers_07`, `flowers_15`는 마을에서만 받침을 숨기고 4cm 내립니다. 강·해변의 Water_river, Water_sea 재질과 폭포의 Fall_ 메시를 유지하세요. 위치와 높이가 바뀌면 Waterways.ts의 낙수 기준점, Village.ts의 물길과 충돌을 확인하세요. |
 
 ### 실행이 안 될 때
 

@@ -1,14 +1,15 @@
 import { hanWater } from './Water'
 import * as T from 'three'
 import { disposeMesh, type Model } from './Models'
-import { falls, reach, rise, world } from './Terraces'
+import { coast, falls, reach, rise, world } from './Terraces'
 import type { Pose } from './Terraces'
 
 export const scenery={
   waterfall:{label:'폭포',focus:[-1.2,-15.9,-12],height:4.35,span:13.7},
   river:{label:'강',focus:[4,0,4],height:.55,span:12},
   outlet:{label:'두 갈래 물길',focus:[-6.35,-9.35,-7],height:.7,span:12},
-  beach:{label:'해변',focus:[-17,-16.6,155],height:.6,span:10},
+  estuary:{label:'하구',focus:[-12.9,-16.9,36],height:.4,span:10},
+  beach:{label:'해변',focus:[-16.4,-15.95,155],height:.6,span:9.8},
 } satisfies Record<string,{label:string;focus:Pose;height:number;span:number}>
 export type ViewTarget=Model|keyof typeof scenery
 
@@ -30,13 +31,49 @@ function attach(material:T.MeshStandardMaterial, time:Time, key:string, fx:Effec
   material.needsUpdate=true
 }
 
+// Project onto the same coast segments as the sea collider. The signed
+// distance drives shoaling, foam and wave phase across the curved beach.
+const shoreline=coast.slice(1).map(([x,z],i)=>{
+  const [a,b]=coast[i]
+  return `shoreSegment(p,vec2(${a.toFixed(2)},${b.toFixed(2)}),vec2(${x.toFixed(2)},${z.toFixed(2)}),d);`
+}).join('\n')
+
 const water:Effect={
   sampleMap:true,
   attributes:'attribute vec3 current; attribute vec2 channel;',
   declarations:`varying vec3 vCurrent; varying vec3 vPoint; varying vec2 vChannel;
     uniform bool hasRiver;
     uniform sampler2D riverColor;
-    uniform sampler2D riverNormal;`,
+    uniform sampler2D riverNormal;
+    uniform bool hasSea;
+    uniform sampler2D seaColor;
+    uniform sampler2D seaNormal;
+    void shoreSegment(vec2 p,vec2 a,vec2 b,inout float d){
+      vec2 ab=b-a;
+      vec2 v=p-a-ab*clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);
+      float dist=length(v);
+      if(dist<abs(d))d=dot(v,vec2(ab.y,-ab.x))<0.?-dist:dist;
+    }
+    vec3 ocean(vec2 p,float t){
+      float d=100.;
+      ${shoreline}
+      float along=dot(p,vec2(.82,-.57));
+      float mouth=1.-smoothstep(1.27,2.32,abs(dot(p-vec2(-13.15,-17.65),vec2(.84,-.54))));
+      float tide=.16*sin(along*1.23+t*1.6)+.07*sin(along*2.8-t*1.9);
+      float u=1.-abs(mod(along*.12,2.)-1.);
+      float wave=d+tide+.13*sin(d*3.7+t*2.);
+      float v=clamp(.31+wave*.21+.085*cos(u*4.7),.03,.99);
+      vec3 paint=texture2D(seaColor,vec2(u,v)).rgb;
+      vec2 uv=p*.18;
+      vec2 n=texture2D(seaNormal,fract(uv+vec2(-.012,-.055)*t)).rg
+            +texture2D(seaNormal,fract(uv*1.7+vec2(.035,-.02)*t)).rg-1.;
+      vec3 blue=mix(vec3(.18,.66,.63),vec3(.055,.30,.55),smoothstep(0.,6.,d));
+      float breaker=1.-smoothstep(1.5,3.55,d);
+      vec3 water=mix(blue,paint,breaker*.82*(1.-mouth));
+      water=mix(water,vec3(.92,.76,.48),smoothstep(.28,.72,-wave)*(1.-mouth));
+      float crest=sin(4.*d+t*2.4+n.x*3.+sin(along*2.+t));
+      return water*(1.+dot(n,vec2(.12,.18)))+.055*smoothstep(.83,1.,crest);
+    }`,
   vertex:`
     vChannel=channel;
     vCurrent=current;
@@ -53,6 +90,7 @@ const water:Effect={
     if(hasCascade && (vCurrent.z>3.5 || (vCurrent.z>1.5 && vCurrent.z<2.5)))discard;
     vec2 p=vPoint.xz;
     float t=uSeconds;
+    if(hasSea && vCurrent.z>2.5 && vCurrent.z<3.5)discard;
     if(vCurrent.z>2.5){
       diffuseColor.rgb*=.94+.06*cos(p.x*3.7-t*2.);
     }else if(vCurrent.z>1.5){
@@ -92,6 +130,13 @@ const water:Effect={
         float fork=1.-smoothstep(1.55,2.75,length(p-vec2(-5.65,-9.65)));
         vec3 eddy=texture2D(riverColor,vec2(.45,.47)+(p+vec2(5.65,9.65))*.064+.01*sin(p.yx*5.+t)).rgb;
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.09,.36,.51),eddy,.52)*ripple,fork);
+      }
+      if(hasSea){
+        if(sea>.5)diffuseColor.rgb=ocean(p,t);
+        else if(p.x<-9. && p.y<-14.){
+          float blend=smoothstep(14.8,17.6,-p.y);
+          diffuseColor.rgb=mix(diffuseColor.rgb,ocean(p,t),blend);
+        }
       }
       float drift=sin(p.x*1.7+p.y*2.6+t*.43)+sin(p.y*3.4-t*.72);
       float crest=sin(p.x*2.2+p.y*14.-t*2.8+1.7*drift);
@@ -168,14 +213,24 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   const riverColor={value:null as T.Texture|null}
   const riverNormal={value:null as T.Texture|null}
   let channel:T.Group|undefined
+  let shore:T.Group|undefined
+  const hasSea={value:false}
+  const seaColor={value:null as T.Texture|null}
+  const seaNormal={value:null as T.Texture|null}
   const compile=river.onBeforeCompile
   river.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer)
-    Object.assign(shader.uniforms,{hasCascade:imported,hasRiver,riverColor,riverNormal})
+    Object.assign(shader.uniforms,{hasCascade:imported,hasRiver,riverColor,riverNormal,hasSea,seaColor,seaNormal})
     shader.fragmentShader='uniform bool hasCascade;\n'+shader.fragmentShader
   }
   let fountain: ReturnType<typeof hanWater> | undefined
-  function bind(models:Map<Model,T.Object3D>,cascades?:T.Group,stream?:T.Group){
+  function bind(models:Map<Model,T.Object3D>,cascades?:T.Group,stream?:T.Group,sea?:T.Group){
+    shore=sea
+    const waves=sea?.children[0]
+    if(waves instanceof T.Mesh){
+      seaColor.value=waves.material.map
+      seaNormal.value=waves.material.normalMap
+    }
     channel=stream
     const waterMesh=stream?.children[0]
     if(waterMesh instanceof T.Mesh){
@@ -220,6 +275,7 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   return {
     bind,
     setModels(enabled:boolean){
+      hasSea.value=enabled && !!seaColor.value && !!seaNormal.value
       hasRiver.value=enabled && !!riverColor.value && !!riverNormal.value
       imported.value=enabled && !!cascade
       if(cascade)cascade.visible=enabled
@@ -228,6 +284,7 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
     dispose(){
       cancelAnimationFrame(frame)
       document.removeEventListener('visibilitychange',sync)
+      if(shore)disposeMesh(shore)
       if(channel)disposeMesh(channel)
       if(cascade){scene.remove(cascade);disposeMesh(cascade)}
       scene.remove(mist)
