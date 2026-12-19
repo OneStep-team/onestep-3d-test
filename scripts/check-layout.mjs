@@ -60,6 +60,12 @@ try {
   assert(toBeach&&toVillage,'both downstream branches carry water away from the falls')
   const groundRay=new Raycaster(new Vector3(),new Vector3(0,-1,0))
   const keepClear=['soil','river','square'].map(kind=>surfaces.get(kind))
+  // Sample both sides of the surf to catch gaps at the river mouth.
+  for(const [x,z] of [[-11.7,-15.5],[-12.5,-16.8],[-13.4,-18.15],[-14.12,-19.43]]){
+    groundRay.ray.origin.set(x,1,z)
+    const hit=groundRay.intersectObject(surfaces.get('river'))[0]
+    assert(hit && hit.point.y>.057,'river reaches past surf at '+[x,z])
+  }
   // Check each actual board against the walking surface when local assets exist.
   const bridgeFile='assets/blender_lab/han_glb/glb/bridge.glb'
   if(existsSync(bridgeFile)){
