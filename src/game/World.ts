@@ -7,11 +7,11 @@ import { createEnvironment,scenery,type ViewTarget } from './Environment'
 import { villageLight,contactMap,softenColors } from './Daylight'
 import { createWalk } from './Walk'
 import { createVillage } from './Village'
-import { disposeMesh,loadModels,models,type Model } from './Models'
+import { disposeMesh,loadModels,models,props,type Model } from './Models'
 
 export type Cell = { x: number; z: number }
 
-export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, report: (cell: Cell | null) => void) {
+export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, report: (cell: Cell | null) => void, waterMode='compact',propsMode='compact') {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
   const scene = new THREE.Scene()
   const { terrain, ground, cursor, grid } = createTerrain()
@@ -136,6 +136,8 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
 
   let disposed=false
   let loaded=new Map<Model,THREE.Object3D>()
+  let alternatives=new Map<Model,THREE.Object3D>()
+  let compressedProps=false
   function setModels(enabled:boolean) {
     environment.setModels(enabled)
     for(const [name,mesh] of loaded) {
@@ -148,24 +150,64 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     renderer.shadowMap.needsUpdate=true
     render()
   }
-  const ready=Promise.all([loadModels(slots),loadCascades(),loadRiver(),loadSea()]).then(([result,cascades,channel,sea])=>{
-    if(disposed) {
-      if(sea)disposeMesh(sea)
-      if(channel)disposeMesh(channel)
-      if(cascades)disposeMesh(cascades)
+  async function prepareWater(compact:boolean){
+    const groups=await Promise.all([loadCascades(compact),loadRiver(compact),loadSea(compact)])
+    if(disposed){
+      for(const group of groups)if(group)disposeMesh(group)
+      return
+    }
+    const version=environment.prepareWater(...groups)
+    if(groups[0])softenColors(groups[0])
+    return version
+  }
+  const versions=new Map<boolean,NonNullable<Awaited<ReturnType<typeof prepareWater>>>>()
+  const ready=Promise.all([
+    loadModels(slots,propsMode==='compact'?'compact':'original'),
+    prepareWater(waterMode==='compact'),
+    waterMode==='compare'?prepareWater(true):undefined,
+    propsMode==='compare'?loadModels(slots,'alternate'):undefined,
+  ]).then(([result,initial,alternate,other])=>{
+    if(disposed||!initial){
+      other?.forEach(disposeMesh)
       result.forEach(disposeMesh)
       return []
     }
     loaded=result
-    environment.bind(loaded,cascades,channel,sea)
-    if(cascades)softenColors(cascades)
+    environment.bind(loaded)
+    if(initial.complete)versions.set(waterMode==='compact',initial)
+    if(alternate?.complete)versions.set(true,alternate)
+    initial.activate()
     loaded.forEach(softenColors)
+    if(other && props.every(name=>other.has(name)&&loaded.has(name))){
+      alternatives=other
+      environment.bind(other)
+      other.forEach(softenColors)
+    }else other?.forEach(disposeMesh)
     setModels(true)
     return [...loaded.keys()]
   })
 
   return {
     setModels, ready,
+    hasProps:()=>alternatives.size===props.length,
+    switchProps(compact:boolean){
+      if(compressedProps===compact || !alternatives.size)return
+      compressedProps=compact
+      for(const [name,next] of alternatives){
+        const current=loaded.get(name)!
+        village.remove(current)
+        alternatives.set(name,current)
+        loaded.set(name,next)
+        village.add(next)
+      }
+      renderer.shadowMap.needsUpdate=true
+      render()
+    },
+    hasWater:(compact:boolean)=>versions.has(compact),
+    switchWater(compact:boolean){
+      versions.get(compact)?.activate()
+      render()
+    },
     setMotion:environment.setEnabled,
     inspect(name:ViewTarget) {
       const {focus:[x,z,angle],height,span}={...models,...scenery}[name]
@@ -199,6 +241,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
       environment.dispose()
       disposeSurfaces()
       contacts.dispose()
+      alternatives.forEach(disposeMesh)
       loaded.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
       fallback.forEach(mesh=>{village.remove(mesh);disposeMesh(mesh)})
       mask?.material.map?.dispose()

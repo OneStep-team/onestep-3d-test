@@ -1,13 +1,34 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { createWorld, type Cell } from './game/World'
 import { SIZE } from './game/Terrain'
-import { modelFile,models,names,type Model } from './game/Models'
+import { modelFile,models,names,props,type Model } from './game/Models'
 import { scenery,type ViewTarget } from './game/Environment'
 
+import waterSizes from '../assets/blender_lab/han_glb/water-compact/sizes.json'
+
+import propSizes from '../assets/blender_lab/han_glb/props-compact/sizes.json'
+
+const query=new URLSearchParams(location.search)
+const propsMode=query.get('props')??'compact'
+const comparingProps=propsMode==='compare'
+const waterMode=comparingProps?'compact':query.get('water')??'compact'
+const comparing=comparingProps||waterMode==='compare'
+const compact=ref(false)
+const comparisonError=ref(false)
+const sizes={...waterSizes,...propSizes}
+const views=comparingProps?props:['waterfall','river','beach'] as const
+const targets={...models,...scenery}
+const mb=(value:number)=>(value/1e6).toFixed(2)+' MB'
+function selectVersion(value:boolean){
+  compact.value=value
+  if(comparingProps)world?.switchProps(value)
+  else world?.switchWater(value)
+}
 const available=ref<Model[] | null>(null)
 const useModels=ref(true)
 const focus=ref<ViewTarget | ''>('')
+const bytes=computed(()=>sizes[focus.value as keyof typeof sizes])
 const motion=ref(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 function toggleMotion(){
   motion.value=!motion.value
@@ -66,11 +87,14 @@ let world: ReturnType<typeof createWorld> | undefined
 
 onMounted(() => {
   try {
-    world = createWorld(canvas.value!, stick.value!, value => cell.value = value)
+    world = createWorld(canvas.value!, stick.value!, value => cell.value = value, waterMode,propsMode)
     world.setMotion(motion.value)
     world.ready.then(result=>{
       available.value=result
-      const requested=new URLSearchParams(location.search).get('model')
+      comparisonError.value=comparingProps?!world?.hasProps()||!world.hasWater(true)
+        :comparing&&(!world?.hasWater(false)||!world.hasWater(true))
+      const param=new URLSearchParams(location.search).get('model')
+      const requested=comparing?views.find(id=>id===param)??views[0]:param
       const selected=result.find(name=>name===requested) ??
         (Object.keys(scenery) as (keyof typeof scenery)[]).find(name=>name===requested)
       if(selected){
@@ -92,20 +116,38 @@ onUnmounted(() => world?.dispose())
 <template>
   <main :class="{ walking }">
     <canvas ref="canvas" aria-label="한걸음 마을 · 드래그로 시점 회전"></canvas>
-    <header>
+    <header v-if="!comparing">
       <svg width="34" height="34" viewBox="0 0 36 36" fill="#82a741" aria-hidden="true">
         <path d="M17 32Q17 23 14 21Q0 21 2 7Q16 6 17 18Q18 2 34 4Q35 21 20 21L21 32Z"/>
       </svg>
       <strong>한걸음</strong> 마을 실험실
     </header>
+    <div v-show="walking && !comparing" ref="stick" class="stick" aria-label="이동 조이스틱">
+      <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+        <path d="M45 13l5-5 5 5 M45 87l5 5 5-5 M13 45l-5 5 5 5 M87 45l5 5-5 5"/>
+      </svg>
+      <div></div>
+    </div>
     <aside v-if="failed" role="alert">3D 화면을 열 수 없어요. 브라우저의 WebGL 2 지원을 확인해 주세요.</aside>
-    <template v-else>
-      <div v-show="walking" ref="stick" class="stick" aria-label="이동 조이스틱">
-        <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
-          <path d="M45 13l5-5 5 5 M45 87l5 5 5-5 M13 45l-5 5 5 5 M87 45l5 5-5 5"/>
-        </svg>
-        <div></div>
+    <template v-else-if="comparing">
+      <div v-if="available" class="water-controls">
+        <nav aria-label="비교 시점">
+          <button v-for="id in views" :key="id" :aria-pressed="focus===id"
+            @click="focus=id;inspect()">{{ targets[id].label }}</button>
+        </nav>
+        <button @click="toggleMotion">{{ motion?'Ⅱ 멈춤':'▶ 재생' }}</button>
       </div>
+      <div class="water-switch" aria-live="polite">
+        <span v-if="comparisonError" role="alert">모델을 불러오지 못해 비교를 중단했어요.</span>
+        <span v-else-if="!available||!bytes">마을과 두 버전을 불러오는 중…</span>
+        <template v-else>
+          <button :aria-pressed="!compact" @click="selectVersion(false)">원본 <b>{{ mb(bytes.original) }}</b></button>
+          <button :aria-pressed="compact" @click="selectVersion(true)">압축본 <b>{{ mb(bytes.compact) }}</b></button>
+          <strong>{{ ((1-bytes.compact/bytes.original)*100).toFixed(1) }}% 절감</strong>
+        </template>
+      </div>
+    </template>
+    <template v-else>
       <section>
         <b>{{ walking ? '내 위치' : SIZE + ' × ' + SIZE + ' m' }}</b>
         <span v-if="grid || walking" :title="walking ? '현재 위치 (m)' : '칸의 X, Z 최솟값 (m)'">
@@ -138,6 +180,24 @@ onUnmounted(() => world?.dispose())
 </template>
 
 <style>
+.water-controls,.water-switch {
+  display:flex; align-items:center; gap:6px; position:absolute; left:50%; transform:translateX(-50%);
+  background:#fff9e7; border-radius:32px; padding:6px; box-shadow:0 4px 16px #354b2629;
+  white-space:nowrap; font-variant-numeric:tabular-nums;
+}
+.water-controls { top:max(14px,env(safe-area-inset-top)) }
+.water-controls nav {display:flex; gap:4px}
+.water-switch { bottom:max(16px,env(safe-area-inset-bottom)) }
+.water-switch strong {font-size:14px;color:#4b6f39;letter-spacing:0;padding:0 9px}
+.water-switch span {padding:9px}
+.water-switch b {font-size:12px;font-weight:500}
+@media(max-width:520px){
+  .water-controls button,.water-switch button {padding:7px 10px;font-size:13px}
+  .water-controls button {padding-inline:7px;font-size:12px}
+  .water-switch b {display:block;font-size:11px}
+  .water-switch strong {font-size:12px;padding:0 5px}
+}
+
 .models {
   display:flex; align-items:center; gap:4px; position:absolute;
   top:calc(4% + 70px); right:4%; background:#fff9e7; padding:4px 9px 4px 4px;
