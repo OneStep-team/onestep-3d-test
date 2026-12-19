@@ -194,3 +194,4 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 | 14 | 해안선과 파도 적용 | [#34](https://github.com/OneStep-team/onestep-3d-test/issues/34) | [PR #37 사진](https://github.com/OneStep-team/onestep-3d-test/pull/37) |
 | 14 | 서쪽 물길 단축과 모래사장 보행 구간 복원 | [#38](https://github.com/OneStep-team/onestep-3d-test/issues/38) | [PR #39 사진](https://github.com/OneStep-team/onestep-3d-test/pull/39) |
 | 14 | 해변 선베드와 마을 소품, 윤슬과 조명 개선 | [#41](https://github.com/OneStep-team/onestep-3d-test/issues/41) | [PR #42 전경 GIF와 사진](https://github.com/OneStep-team/onestep-3d-test/pull/42) |
+| 14 | 마을회관·놀이터 울타리와 서비스 적용 준비 | [#44](https://github.com/OneStep-team/onestep-3d-test/issues/44) | [PR #45 전경 GIF와 사진](https://github.com/OneStep-team/onestep-3d-test/pull/45) |
