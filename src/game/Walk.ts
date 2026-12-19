@@ -1,18 +1,20 @@
 import * as THREE from 'three'
 import { type Collision, radius, spawn } from './Collision'
 import { playerShade } from './Daylight'
+import { metresPerUnit, unit } from './Terrain'
 import { surface } from './Village'
 
 const clamp = THREE.MathUtils.clamp
 
 export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: () => void,
-  collision: Collision, village: THREE.Group) {
+  collision: Collision) {
   const camera = new THREE.PerspectiveCamera(55, 1, .05, 120)
   const player = new THREE.Group()
+  player.scale.setScalar(unit)
   player.position.set(spawn[0],0,spawn[1])
   const startYaw = Math.atan2(-2,9)
   player.rotation.y = startYaw
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(radius, .7, 10, 24),
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(radius * metresPerUnit, .7, 10, 24),
     new THREE.MeshStandardMaterial({ color: 0xff944f }))
   body.position.y = .7
   const stripe = new THREE.Mesh(new THREE.CylinderGeometry(.354, .354, .115, 32),
@@ -27,7 +29,7 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
   player.add(body, stripe, shadow, arrow)
 
   let active = false
-  let yaw = startYaw, pitch = .31, distance = 4.5
+  let yaw = startYaw, pitch = .31, distance = 5.4
   const target = new THREE.Vector3()
   const stickInput = new THREE.Vector2()
   const input = new THREE.Vector2()
@@ -35,28 +37,22 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
   const pointers = new Map<number, THREE.Vector2>()
   let stickId: number | null = null
   let frame = 0, last = 0
-  const sight = new THREE.Raycaster()
-  const direction = new THREE.Vector3()
+  // Only explicit pinch/wheel input changes the orbit radius.
+  const sightDistance = { value: distance }
   function updateCamera() {
-    target.copy(player.position)
+    target.copy(player.position).multiplyScalar(metresPerUnit)
     target.y += 1.07
     const horizontal = distance * Math.cos(pitch)
     camera.position.set(horizontal * Math.sin(yaw), distance * Math.sin(pitch),
       horizontal * Math.cos(yaw)).add(target)
-    direction.subVectors(camera.position,target).normalize()
-    sight.set(target,direction)
-    sight.far=distance+.16
-    const hit=sight.intersectObject(village,true)[0]
-    const length=hit ? Math.max(.1, hit.distance-.16) : distance
-    camera.position.copy(target).addScaledVector(direction,length)
-    player.visible=length>.65
+    sightDistance.value = distance
     camera.lookAt(target)
     draw()
   }
   function reset() {
     yaw = startYaw
     pitch = .31
-    distance = 4.5
+    distance = 5.4
     updateCamera()
   }
   function tick(now: number) {
@@ -74,7 +70,7 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
     }
     const dx = input.x * Math.cos(yaw) + input.y * Math.sin(yaw)
     const dz = -input.x * Math.sin(yaw) + input.y * Math.cos(yaw)
-    collision.move(player.position,dx*dt,dz*dt)
+    collision.move(player.position,dx*dt*unit,dz*dt*unit)
     player.position.y = surface(player.position.x, player.position.z)
     player.rotation.y = Math.atan2(-dx, -dz)
     updateCamera()
@@ -138,7 +134,7 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
         Math.max(10, next.distanceTo(other)), 2.4, 9)
     } else {
       yaw -= (next.x - prev.x) * .007
-      pitch = clamp(pitch + (next.y - prev.y) * .005, -.045, 1.25)
+      pitch = clamp(pitch + (next.y - prev.y) * .005, .12, 1.25)
     }
     prev.copy(next)
     updateCamera()
@@ -160,7 +156,7 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
   window.addEventListener('blur', stop, options)
   document.addEventListener('visibilitychange', stop, options)
   return {
-    camera, player, reset,
+    camera, player, reset, sightDistance,
     enable(value: boolean) {
       active = value
       player.visible = true

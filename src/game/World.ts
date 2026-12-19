@@ -1,6 +1,7 @@
+import { createVisibility } from './Visibility'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { cellIndex, createTerrain, SIZE } from './Terrain'
+import { cellIndex, createTerrain, SIZE, MAP_METRES, metresPerUnit } from './Terrain'
 import { finishTerrain } from './Surfaces'
 import { loadCascades,loadRiver,loadSea } from './Waterways'
 import { createEnvironment,scenery,type ViewTarget } from './Environment'
@@ -11,7 +12,7 @@ import { disposeMesh,loadModels,models,props,type Model } from './Models'
 
 export type Cell = { x: number; z: number }
 
-export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, report: (cell: Cell | null) => void, waterMode='compact',propsMode='compact') {
+export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, report: (cell: Cell | null) => void, waterMode='compact',propsMode='compact', optimize=false, measure?: (calls:number, triangles:number)=>void) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
   const scene = new THREE.Scene()
   const { terrain, ground, cursor, grid } = createTerrain()
@@ -21,14 +22,17 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   const { village, collision, slots, fallback, surfaces } = createVillage()
   const disposeSurfaces=finishTerrain(ground,surfaces)
   const contacts=contactMap(slots,ground,surfaces)
-  scene.add(terrain,village)
+  const map = new THREE.Group()
+  map.scale.setScalar(metresPerUnit)
+  map.add(terrain, village)
+  scene.add(map)
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 250)
   const controls = new OrbitControls(camera, canvas)
   let walking = true
   controls.enabled = false
-  const walk = createWalk(canvas, stick, render, collision, village)
-  scene.add(walk.player)
+  const walk = createWalk(canvas, stick, render, collision)
+  map.add(walk.player)
   // Project the player's exclusion area onto the plan only when requested.
   let mask: THREE.Mesh<THREE.PlaneGeometry,THREE.MeshBasicMaterial> | undefined
   function setMask(visible:boolean) {
@@ -39,14 +43,14 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
         const x=(col+.5)/10-SIZE/2, z=SIZE/2-(row+.5)/10
         if(collision.blocked(x,z)) pixels.fill(255,4*(row*n+col),4*(row*n+col+1))
       }
-      const map=new THREE.DataTexture(pixels,n,n)
-      map.needsUpdate=true
+      const texture=new THREE.DataTexture(pixels,n,n)
+      texture.needsUpdate=true
       mask=new THREE.Mesh(new THREE.PlaneGeometry(SIZE,SIZE),
-        new THREE.MeshBasicMaterial({map,color:0xd43238,transparent:true,opacity:.48,
+        new THREE.MeshBasicMaterial({map:texture,color:0xd43238,transparent:true,opacity:.48,
           depthWrite:false,depthTest:false}))
       mask.rotation.x=-Math.PI/2
       mask.renderOrder=10
-      scene.add(mask)
+      map.add(mask)
     }
     if(mask) mask.visible=visible
     controls.enableRotate=!visible
@@ -62,6 +66,18 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   const pointer = new THREE.Vector2()
   let inside = false
 
+  let visibility: ReturnType<typeof createVisibility> | undefined
+  const sight = { value: 0 }
+  function paint(view: THREE.Camera) {
+    sight.value = walking ? walk.sightDistance.value : 0
+    if (visibility && optimize && !renderer.shadowMap.needsUpdate) {
+      visibility.draw(view, () => renderer.render(scene, view))
+    } else {
+      visibility?.restore()
+      renderer.render(scene, view)
+    }
+    measure?.(renderer.info.render.calls, renderer.info.render.triangles)
+  }
   let lastDraw=0
   function render() {
     lastDraw=performance.now()
@@ -69,8 +85,8 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     if (walking) {
       cursor.visible = false
       const { x, z } = walk.player.position
-      report({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 })
-      renderer.render(scene, walk.camera)
+      report({ x: Math.round(x * metresPerUnit * 10) / 10, z: Math.round(z * metresPerUnit * 10) / 10 })
+      paint(walk.camera)
       return
     }
     camera.updateMatrixWorld()
@@ -83,10 +99,10 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
       cursor.position.set(x + .5, .025, z + .5)
       report({ x, z })
     } else report(null)
-    renderer.render(scene, camera)
+    paint(camera)
   }
   function move(event: PointerEvent) {
-    if (walking) return
+    if (walking || (optimize && !grid.visible)) return
     const rect = canvas.getBoundingClientRect()
     pointer.set(2 * (event.clientX - rect.left) / rect.width - 1,
       1 - 2 * (event.clientY - rect.top) / rect.height)
@@ -99,9 +115,9 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     render()
   }
   function reset(top = false) {
-    controls.target.set(0, top ? 0 : 4.4, 0)
-    camera.position.set(0, 80, top ? 0 : 121)
-    camera.zoom = top ? .9 : Math.min(1.26, camera.right / (SIZE/2 + 1.5))
+    controls.target.set(0, top ? 0 : 4.4 * metresPerUnit, 0)
+    camera.position.set(0, 80 * metresPerUnit, top ? 0 : 121 * metresPerUnit)
+    camera.zoom = top ? .9 : Math.min(1.26, camera.right / (MAP_METRES/2 + 1.5))
     camera.updateProjectionMatrix()
     controls.update()
     render()
@@ -109,7 +125,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
-    const units = SIZE / Math.min(w * .88, Math.max(h * .5, h - 175))
+    const units = MAP_METRES / Math.min(w * .88, Math.max(h * .5, h - 175))
     camera.right = w * units / 2
     camera.left = -camera.right
     camera.top = h * units / 2
@@ -121,11 +137,16 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     renderer.setSize(w, h, false)
     render()
   }
-  const environment=createEnvironment(scene,surfaces.get('river')!.material,()=>{
+  const environment=createEnvironment(map,surfaces.get('river')!.material,()=>{
     // Movement and camera controls already draw immediately.
-    if(performance.now()-lastDraw>18) renderer.render(scene,walking?walk.camera:camera)
+    if(performance.now()-lastDraw>18) paint(walking?walk.camera:camera)
   })
-  softenColors(scene)
+  softenColors(terrain)
+  // Ground, paths and the plaza must stay opaque beneath the player.
+  const obstacles = new Set<THREE.Object3D>(fallback.values())
+  obstacles.add(surfaces.get('cliff')!)
+  for (const child of village.children) softenColors(child, obstacles.has(child) ? sight : undefined)
+  softenColors(walk.player)
   walk.enable(true)
   resize()
   const observer = new ResizeObserver(resize)
@@ -177,18 +198,24 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     if(initial.complete)versions.set(waterMode==='compact',initial)
     if(alternate?.complete)versions.set(true,alternate)
     initial.activate()
-    loaded.forEach(softenColors)
+    loaded.forEach(root=>softenColors(root,sight))
     if(other && props.every(name=>other.has(name)&&loaded.has(name))){
       alternatives=other
       environment.bind(other)
-      other.forEach(softenColors)
+      other.forEach(root=>softenColors(root,sight))
     }else other?.forEach(disposeMesh)
     setModels(true)
+    if (optimize || measure) visibility = createVisibility(loaded.values())
+    if (optimize && measure) render()
     return [...loaded.keys()]
   })
 
   return {
     setModels, ready,
+    setOptimized(value: boolean) {
+      optimize = value
+      render()
+    },
     hasProps:()=>alternatives.size===props.length,
     switchProps(compact:boolean){
       if(compressedProps===compact || !alternatives.size)return
@@ -212,10 +239,10 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     inspect(name:ViewTarget) {
       const {focus:[x,z,angle],height,span}={...models,...scenery}[name]
       const a=THREE.MathUtils.degToRad(angle+18)
-      controls.target.set(x,height,z)
+      controls.target.set(x,height,z).multiplyScalar(metresPerUnit)
       const highView=/^(flowers|foliage|rock|pot)_/.test(name)||name in scenery||["sandbox","seesaw","wood_stairs","fence"].includes(name)
       camera.position.set(65*Math.sin(a),highView?52:25,65*Math.cos(a)).add(controls.target)
-      camera.zoom=Math.min(controls.maxZoom,Math.min(camera.right,camera.top*.69)*2/span)
+      camera.zoom=Math.min(controls.maxZoom,Math.min(camera.right,camera.top*.69)*2/(span*metresPerUnit))
       camera.updateProjectionMatrix()
       controls.update()
       render()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { createWorld, type Cell } from './game/World'
-import { SIZE } from './game/Terrain'
+import { MAP_METRES as SIZE } from './game/Terrain'
 import { modelFile,models,names,props,type Model } from './game/Models'
 import { scenery,type ViewTarget } from './game/Environment'
 

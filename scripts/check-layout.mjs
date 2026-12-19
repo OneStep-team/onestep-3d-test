@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Raycaster,Vector3 } from 'three'
+import { BoxGeometry, InstancedMesh, Matrix4, PerspectiveCamera, Raycaster,Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createServer } from 'vite'
 
@@ -8,12 +8,40 @@ const vite = await createServer({
   configFile:false, optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false,watch:null}, appType:'custom'
 })
 try {
+  const { createVisibility } = await vite.ssrLoadModule('/src/game/Visibility.ts')
+  const camera = new PerspectiveCamera(60, 1, .1, 50)
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 3)
+  for (let i = 0; i < 3; i++) row.setMatrixAt(i, new Matrix4().makeTranslation(i * 12, 0, -5))
+  const original = row.instanceMatrix.array
+  const visibility = createVisibility([row])
+  for (const x of [0, 12, 12, 24, 48, 0]) {
+    camera.position.x = x
+    visibility.draw(camera, () => {
+      assert.equal(row.visible, x !== 48)
+      assert.equal(row.count, x === 48 ? 0 : 1)
+      if (row.visible) assert.equal(row.instanceMatrix.array[12], x)
+    })
+    assert.equal(row.instanceMatrix.array, original)
+    assert.equal(row.count, 3)
+    assert(row.visible)
+  }
+  visibility.restore()
+  camera.position.z = 30
+  camera.position.x = 12
+  visibility.draw(camera, () => assert.equal(row.count, 3))
+  console.log('PASS per-instance culling and full camera collision data')
   const { beachHeight,riverBed,waterLevel }=await vite.ssrLoadModule('/src/game/Shore.ts')
-  const { createVillage,surface,lots,fountainRadius } = await vite.ssrLoadModule('/src/game/Village.ts')
+  const { createVillage,surface,lots,lotPoint,fountainRadius } = await vite.ssrLoadModule('/src/game/Village.ts')
   const { spawn, bridges, bridgeSize, deck, radius } = await vite.ssrLoadModule('/src/game/Collision.ts')
   const { stairs,rise,world,playground,terraceHeight } = await vite.ssrLoadModule('/src/game/Terraces.ts')
-  const { SIZE } = await vite.ssrLoadModule('/src/game/Terrain.ts')
+  const { SIZE, unit, metresPerUnit, MAP_METRES } = await vite.ssrLoadModule('/src/game/Terrain.ts')
+  assert.equal(SIZE*metresPerUnit, MAP_METRES)
+  assert.equal(radius*metresPerUnit,.35)
   const { collision,slots,fallback,surfaces }=createVillage()
+  for (const name of ['cottage','bakery','town_hall','swing','fountain']) {
+    const matrix=slots.find(slot=>slot.name===name).matrix
+    assert(Math.abs(matrix.getMaxScaleOnAxis()*metresPerUnit-1)<1e-6,name+' real size')
+  }
   // Check animation inputs directly in the GLB JSON, without decoding the images in Node.
   const waterAssets={
     fountain:['Water_basin','Water_bowl','Jet_water'],
@@ -183,9 +211,9 @@ try {
     }
   }
   for(const [x,z] of [[-1.6,1.25],[1.707,-.277],[1.7,.566]]){
-    assert(collision.blocked(...world([17,-14.65,-9],x,z)),'bus stop prop')
+    assert(collision.blocked(...lotPoint([17,-14.65,-9],x,z)),'bus stop prop')
   }
-  const step=.1, width=Math.round(SIZE/step)+1, mid=(width-1)/2
+  const step=.1*unit, width=Math.round(SIZE/step)+1, mid=(width-1)/2
   const index=(x,z)=>Math.round(x/step)+mid+width*(Math.round(z/step)+mid)
   const seen=new Uint8Array(width*width)
   const queue=[index(...spawn)]
@@ -217,11 +245,11 @@ try {
   }
   const targets={
     playgroundGate:[-9.5,0], stairGate:world(stairs,0,-4.35),
-    plaza:[0,8], home:world(lots.cottage,.74,2.72), playground:[-12.7,.35],
+    plaza:[0,8], home:lotPoint(lots.cottage,.74,2.72), playground:[-12.7,.35],
     swing:world(playground.swing,0,1.65), slide:world(playground.slide,-2.35,0),
     sandpit:world(playground.sandpit,0,-1.68), seesaw:world(playground.seesaw,0,-.95),
-    beach:[-16,-13], sand:[-11.55,-13.1],bakery:world(lots.bakery,0,2.05),
-    hall:world(lots.town_hall,0,2.68), bus:[17,-13.4],
+    beach:[-16,-13], sand:[-11.55,-13.1],bakery:lotPoint(lots.bakery,0,2.05),
+    hall:lotPoint(lots.town_hall,0,2.68), bus:[17,-13.4],
   }
   for(const [name,point] of Object.entries(targets)) check(seen[index(...point)]===1,name)
   for(const {matrix} of slots.filter(s=>s.name==='bench')){
@@ -231,11 +259,11 @@ try {
   }
   for(const [name,point] of Object.entries({
     water:[-5.5,-9.7], sea:[-23,-21], inlet:[-9.65,-10.05], fountain:[0,5],
-    home:[-12.2,11],tree:[4.3,12.4],fence:world(lots.cottage,2.85,0),
-    gate:world(lots.cottage,-.2,3),sign:world(lots.bakery,-2.14,2.64),
-    barrel:world(lots.bakery,2.71,.8),table:world(lots.bakery,1.57,2.92),
-    chair:world(lots.bakery,.68,3.13),planter:world(lots.town_hall,2,2.12),
-    cliff:[25,-6],swing:world(playground.swing,0,0),edge:[25.9,0]
+    home:[-12.2,11],tree:[4.3,12.4],fence:lotPoint(lots.cottage,2.85,0),
+    gate:lotPoint(lots.cottage,-.2,3),sign:lotPoint(lots.bakery,-2.14,2.64),
+    barrel:lotPoint(lots.bakery,2.71,.8),table:lotPoint(lots.bakery,1.57,2.92),
+    chair:lotPoint(lots.bakery,.68,3.13),planter:lotPoint(lots.town_hall,2,2.12),
+    cliff:[25,-5.7],swing:world(playground.swing,0,0),edge:[25.9,0]
   })) check(collision.blocked(...point),'blocked '+name)
   for(const [key,pose] of Object.entries(playground)){
     check(collision.blocked(...world(pose,0,0)),key+' footprint')
@@ -245,7 +273,7 @@ try {
     assert.equal(terraceHeight(...world(playground.swing,x,z)),0,'swing legs on level ground')
   }
   for(const [name,u,v,from] of [['cottage',.74,2.67,4.3],['bakery',-.16,1.98,4.2],['town_hall',0,2.65,3.5]]){
-    const [x,z]=world(lots[name],u,from),[a,b]=world(lots[name],u,v)
+    const [x,z]=lotPoint(lots[name],u,from),[a,b]=lotPoint(lots[name],u,v)
     const pos={x,z}
     collision.move(pos,a-x,b-z)
     check(Math.hypot(pos.x-a,pos.z-b)<.01,name+' entrance clearance')
@@ -272,7 +300,7 @@ try {
       check(Math.abs(surface(...point(t,0))-deck(t))<.01,name+' deck height')
     }
     check(free(0)&&seen[index(...pose)]===1,name+' center')
-    console.log(name,'clear width >=',(lanes*.05+2*radius).toFixed(2),'m')
+    console.log(name,'clear width >=',((lanes*.05+2*radius)*metresPerUnit).toFixed(2),'m')
     check(lanes>=20,name+' lateral clearance')
     const [x,z]=point(-extent,0),[u,v]=point(extent,0)
     const pos={x,z}
@@ -281,7 +309,7 @@ try {
   }
   const pos={x:0,z:9}
   collision.move(pos,0,-10)
-  const fountainStop=5+fountainRadius+radius
+  const fountainStop=5+fountainRadius*unit+radius
   check(pos.z>=fountainStop-1e-6 && pos.z<=fountainStop+.06,'fountain rim stops movement')
   for(let i=0;i<48;i++){
     const a=i*Math.PI/24
