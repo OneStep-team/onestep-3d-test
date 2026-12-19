@@ -248,8 +248,12 @@ export function createVillage() {
         ball(0xe5fbff,x,h-rise+.11,z+.22+.09*Math.sin(j),.19+.055*(j%3))
       }
       for(const s of [-1,1]) {
-        for(let j=0;j<(i===3?1:3);j++) ball(j%2 ? 0xb6a795 : 0xc6b9ac,s*(1.82+.14*j),h-.17+j*.12,z-.4-j*.86,.53-j*.075)
-        ball(0xb2a59a,s*1.82,h-.97,z+.25,.51)
+        // Stagger rounded blocks around the lip and the foot of the drop.
+        const variation=Math.sin(i*4+s*2)
+        box(0xb6ac9e,s*1.92,h-.38,z-.16,.94,1.38,1.42,.15*s,.12*variation,.26)
+        box(0xcabda9,s*1.89,h-1.21,z+.38,1.03,.98,1.12,-.23*s,.08*s,.24)
+        box(0xa79f95,s*2.19,h-1.47,z+1,.73,.62,.81,.42*variation,.11,.19)
+        if(i<3)box(0xc4b9a9,s*1.96,h-.06,z-1.41,.89,.87+variation*.22,1.31,.18*s,.12*s,.26)
       }
     }
   })
