@@ -8,7 +8,7 @@ export const scenery={
   waterfall:{label:'폭포',focus:[-1.2,-15.9,-12],height:4.35,span:13.7},
   river:{label:'강',focus:[4,0,4],height:.55,span:12},
   outlet:{label:'두 갈래 물길',focus:[-6.35,-9.35,-7],height:.7,span:12},
-  estuary:{label:'하구',focus:[-12.9,-16.9,36],height:.4,span:10},
+  estuary:{label:'모래사장 입구',focus:[-11.7,-13.3,12],height:.4,span:9.5},
   beach:{label:'해변',focus:[-16.4,-15.95,155],height:.6,span:9.8},
 } satisfies Record<string,{label:string;focus:Pose;height:number;span:number}>
 export type ViewTarget=Model|keyof typeof scenery
@@ -58,7 +58,6 @@ const water:Effect={
       float d=100.;
       ${shoreline}
       float along=dot(p,vec2(.82,-.57));
-      float mouth=1.-smoothstep(1.27,2.32,abs(dot(p-vec2(-13.15,-17.65),vec2(.84,-.54))));
       float tide=.16*sin(along*1.23+t*1.6)+.07*sin(along*2.8-t*1.9);
       float u=1.-abs(mod(along*.12,2.)-1.);
       float wave=d+tide+.13*sin(d*3.7+t*2.);
@@ -69,8 +68,8 @@ const water:Effect={
             +texture2D(seaNormal,fract(uv*1.7+vec2(.035,-.02)*t)).rg-1.;
       vec3 blue=mix(vec3(.18,.66,.63),vec3(.055,.30,.55),smoothstep(0.,6.,d));
       float breaker=1.-smoothstep(1.5,3.55,d);
-      vec3 water=mix(blue,paint,breaker*.82*(1.-mouth));
-      water=mix(water,vec3(.92,.76,.48),smoothstep(.28,.72,-wave)*(1.-mouth));
+      vec3 water=mix(blue,paint,breaker*.82);
+      water=mix(water,vec3(.92,.76,.48),smoothstep(.28,.72,-wave));
       float crest=sin(4.*d+t*2.4+n.x*3.+sin(along*2.+t));
       return water*(1.+dot(n,vec2(.12,.18)))+.055*smoothstep(.83,1.,crest);
     }`,
@@ -131,13 +130,7 @@ const water:Effect={
         vec3 eddy=texture2D(riverColor,vec2(.45,.47)+(p+vec2(5.65,9.65))*.064+.01*sin(p.yx*5.+t)).rgb;
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.09,.36,.51),eddy,.52)*ripple,fork);
       }
-      if(hasSea){
-        if(sea>.5)diffuseColor.rgb=ocean(p,t);
-        else if(p.x<-9. && p.y<-14.){
-          float blend=smoothstep(14.8,17.6,-p.y);
-          diffuseColor.rgb=mix(diffuseColor.rgb,ocean(p,t),blend);
-        }
-      }
+      if(hasSea && sea>.5)diffuseColor.rgb=ocean(p,t);
       float drift=sin(p.x*1.7+p.y*2.6+t*.43)+sin(p.y*3.4-t*.72);
       float crest=sin(p.x*2.2+p.y*14.-t*2.8+1.7*drift);
       float flicker=sin(p.x*6.1-p.y*3.+t*1.5+drift*2.)+sin(p.y*2.+p.x*4.3-t);
