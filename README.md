@@ -4,7 +4,7 @@
 
 ![한걸음 마을 전경에서 움직이는 폭포와 강, 해변, 나무](docs/screenshots/village-overview.gif)
 
-**처음이라면** [설치와 실행](#start) → [마을과 단독 보기](#preview) → [모델 수정 요청](#request) 순서로 따라오세요. **개발 과정은 [단계별 PR의 실행 화면 사진](#history)을 봐 주세요.**
+**처음이라면** [설치와 실행](#start) → [마을과 단독 보기](#preview) → [모델 수정 요청](#request) 순서로 따라오세요. [추후 해야 할 일](#next)에서 화면 디자인과 배포 준비 항목을 확인하세요. **개발 과정은 [단계별 PR의 실행 화면 사진](#history)을 봐 주세요.**
 
 <a id="start"></a>
 
@@ -83,16 +83,56 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 
 - **STEP 13**에서 분수·폭포·강·해변 모델을 교체하고 단독 뷰어에 재생과 일시정지를 추가했습니다.
 - **STEP 14**에서 마을의 4단 폭포와 강, 해안선을 기존 지형에 맞췄습니다. [모래사장 입구](http://localhost:5174/?model=estuary)에서 야자수 사이에 모래가 이어지는지 확인하세요. 걷기 모드에서는 예전 수로를 가로질러 이동할 수 있고 바다 앞에서 멈춥니다.
-
 - **STEP 14 추가 작업**으로 해변을 넓히고 [선베드](http://localhost:5174/?model=beach_lounger)를 놓았습니다. [다리](http://localhost:5174/?model=bridge) 3개를 교체하고 [나무 계단](http://localhost:5174/?model=wood_stairs) 두 개 사이에 걸어 다닐 수 있는 잔디층을 남겼습니다.
 - [시소](http://localhost:5174/?model=seesaw)와 [모래놀이대](http://localhost:5174/?model=sandbox), 빵집 테라스, 화분과 들꽃을 배치했습니다. 폭포 사이 수면에도 강의 물결을 적용하고 광장 가로등에 따뜻한 빛을 더했습니다.
 
-![모래사장의 선베드와 야자수 세 그루](docs/screenshots/village-beach.png)
+- [마을회관 앞](http://localhost:5174/?model=fence)에는 절벽을 따라 판자 울타리 7구간을, [놀이터](http://localhost:5174/?model=playground)에는 기둥과 가로대만 보이는 울타리 3구간을 배치했습니다. 주택은 건물에 포함된 울타리를 사용합니다.
 
-### 남은 작업
+| 마을회관과 계단 입구 | 놀이터와 미끄럼틀 옆 통로 |
+| --- | --- |
+| ![계단 양옆의 판자 울타리](docs/screenshots/village-fence.png) | ![놀이터 가로대 울타리](docs/screenshots/village-playground.png) |
 
-1. 그네와 울타리 간격, 주택 창문의 밝기를 확인합니다.
-2. 모바일 실기기에서 물결과 식생이 움직일 때의 성능, 건물과 나무에 의한 시야 가림을 확인합니다.
+<a id="next"></a>
+
+### 추후 해야 할 일
+
+**화면 디자인**
+
+- [ ] **가로가 긴 PC와 태블릿 화면**에 맞춰 카메라 구도와 조작 UI를 디자인합니다. 16:9, 21:9, 가로형 4:3에서 마을 전경과 걷기 화면을 각각 확인하고, 창 크기 변경과 태블릿 회전 후에도 버튼과 이동 스틱이 주요 동선을 가리지 않게 합니다.
+
+**실서비스 적용 준비**
+
+현재 마을을 처음 열면 **GLB 43개**를 요청합니다. 브라우저 요청과 코드 목록을 대조한 결과이며, 아래 용량은 디스크에 있는 파일 크기의 합입니다. 배포용 압축과 실기기 품질 검증은 아직 진행하지 않았습니다.
+
+| 용도 | 파일 수 | 원본 용량 |
+| --- | ---: | ---: |
+| [마을 배치 모델](src/game/Models.ts) | 40 | 54.0 MB |
+| [폭포·강·해변](src/game/Waterways.ts) | 3 | 31.3 MB |
+| **마을 실행에 필요한 파일** | **43** | **85.3 MB** |
+| 단독 뷰어에서만 쓰는 파일 | 68 | 28.9 MB |
+
+<details>
+<summary>현재 마을에서 요청하는 GLB 43개 펼치기</summary>
+
+[기준 폴더](assets/blender_lab/han_glb/glb)에서 아래 파일을 사용합니다. 화면의 `flowers_01`은 실제 파일명 `flowers_01_natural.glb`에 연결됩니다.
+
+- 건물·시설 — `cottage.glb`, `bakery.glb`, `town_hall.glb`, `bus_stop.glb`, `bench.glb`, `bridge.glb`, `wood_stairs.glb`, `fence.glb`, `streetlamp.glb`, `fountain.glb`
+- 놀이·휴식 — `slide.glb`, `swing.glb`, `seesaw.glb`, `sandbox.glb`, `cafe_set.glb`, `beach_lounger.glb`
+- 화분 — `pot_daisy.glb`, `pot_marigold.glb`, `pot_pink.glb`, `pot_primrose.glb`, `pot_violet.glb`
+- 나무·관목 — `apple_tree.glb`, `orange_tree.glb`, `pine.glb`, `palm.glb`, `foliage_06.glb`, `foliage_08.glb`, `foliage_12.glb`, `foliage_17.glb`
+- 들꽃 — `flowers_01_natural.glb`, `flowers_02.glb`, `flowers_04.glb`, `flowers_05.glb`, `flowers_07.glb`, `flowers_08.glb`, `flowers_15.glb`
+- 바위 — `rock_03.glb`, `rock_08.glb`, `rock_10.glb`, `rock_12.glb`
+- 물 표현 — `waterfall.glb`, `river.glb`, `beach.glb`
+
+</details>
+
+1. [ ] **배포 파일 분리** — 편집용 원본 111개는 실험실에 보관합니다. [빌드 설정](vite.config.ts)에서 서비스용 빌드와 전체 파일을 참조하는 [단독 뷰어](src/viewer.ts)를 분리합니다. 서비스 산출물의 GLB 목록을 자동으로 대조해 누락과 미사용 파일을 찾습니다.
+2. [ ] **대용량 모델부터 경량화** — 물 표현용 세 파일에서 실제 사용하는 메시와 텍스처만 추출해 봅니다. 건물은 중복 텍스처를 먼저 확인합니다. 원본을 보존하고 별도 사본에 메시 압축과 텍스처 압축을 각각 시험합니다. 필요한 디코더까지 포함해 전송량과 로딩 시간이 줄어드는 조합만 채택합니다.
+3. [ ] **압축 전후 품질 비교** — 같은 기기와 시점에서 애니메이션을 멈추고 근접·전경 화면을 비교합니다. 나뭇잎과 꽃의 윤곽, 간판 글자, 나무결, 물의 투명도와 색 번짐을 확인합니다. 재생 후에는 물결·낙수·그네·식생이 정상적으로 움직이는지 확인합니다.
+4. [ ] **배치와 충돌 회귀 검사** — 메시·재질 이름과 축, 크기, 바닥 기준점을 보존합니다. 특히 울타리의 `Pickets`, 그네의 `Seat`, 물 재질 이름을 확인합니다. 압축본을 읽도록 검사를 맞춘 뒤 `npm test`와 `npm run build`를 실행하고 다리, 계단, 출입구를 직접 걸어 봅니다.
+5. [ ] **실기기 성능과 복구 확인** — 모바일·태블릿·PC에서 첫 방문과 재방문 시 전송량, 조작 가능 시점, 걷기 중 FPS와 메모리를 기록합니다. 느린 네트워크나 다운로드 실패 시 대체 도형과 재시도를 확인하고, 배포 후 문제가 생기면 이전 파일로 복구할 수 있게 버전을 관리합니다.
+
+### 모델 수정 요청
 
 **수정을 요청하는 팀원**은 파일명과 원하는 변화, 유지할 부분을 알려 주세요. 단독 보기와 마을 화면을 한 장씩 붙이면 위치와 크기를 확인하기 쉽습니다. 아래 문장을 복사해 바꿔 쓰세요.
 
@@ -120,7 +160,7 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 | 통로 폭과 지면 높이 | [Collision.ts](src/game/Collision.ts)의 `bridgeSize`, `deck` 및 [배치 검사](scripts/check-layout.mjs)의 개수와 접근 좌표. 다리 3곳은 같은 GLB를 사용합니다. |
 | 분수·그네·식생의 움직임 | [Environment.ts](src/game/Environment.ts). [Water.ts](src/game/Water.ts)는 `Water_` 수면에 색상·노멀 맵을 사용하고 `Fall_`·`Jet_` 재질의 무늬를 이동합니다. 그네의 `Seat` 메시와 회전축 높이 2.23m가 바뀌면 연결 코드도 수정합니다. |
 | 그림자와 바닥 질감 | [Daylight.ts](src/game/Daylight.ts)의 `footprints`와 [Surfaces.ts](src/game/Surfaces.ts). 마을의 고정 그림자는 모델 전환 때 갱신됩니다. |
-| 꽃과 지형 | 마을의 `flowers_01`은 `flowers_01_natural.glb`를 사용합니다. `flowers_07`, `flowers_15`는 마을에서만 받침을 숨기고 4cm 내립니다. 강·해변의 Water_river, Water_sea 재질과 폭포의 Fall_ 메시를 유지하세요. 위치와 높이가 바뀌면 [Waterways.ts](src/game/Waterways.ts)의 낙수 기준점, Village.ts의 물길과 충돌을 확인하세요. |
+| 꽃과 지형 | 마을의 `flowers_01`은 `flowers_01_natural.glb`를 사용합니다. 나머지 들꽃은 마을에서만 받침을 숨기고 4cm 내립니다. 강·해변의 Water_river, Water_sea 재질과 폭포의 Fall_ 메시를 유지하세요. 위치와 높이가 바뀌면 [Waterways.ts](src/game/Waterways.ts)의 낙수 기준점, Village.ts의 물길과 충돌을 확인하세요. |
 
 ### 실행이 안 될 때
 

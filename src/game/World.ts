@@ -171,7 +171,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
       const {focus:[x,z,angle],height,span}={...models,...scenery}[name]
       const a=THREE.MathUtils.degToRad(angle+18)
       controls.target.set(x,height,z)
-      const highView=/^(flowers|foliage|rock|pot)_/.test(name)||name in scenery||["sandbox","seesaw","wood_stairs"].includes(name)
+      const highView=/^(flowers|foliage|rock|pot)_/.test(name)||name in scenery||["sandbox","seesaw","wood_stairs","fence"].includes(name)
       camera.position.set(65*Math.sin(a),highView?52:25,65*Math.cos(a)).add(controls.target)
       camera.zoom=Math.min(controls.maxZoom,Math.min(camera.right,camera.top*.69)*2/span)
       camera.updateProjectionMatrix()
