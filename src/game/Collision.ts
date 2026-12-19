@@ -1,14 +1,13 @@
 import { SIZE } from './Terrain'
-import { stairs, terraces, world, type Point, type Pose } from './Terraces'
+import { flights, flightLength, stairs, terraces, world, type Point, type Pose } from './Terraces'
 
 export const radius = .35
 export const spawn: Point = [-2,14]
 export const bridges: Pose[] = [[-5,-7,14],[3,-1.65,59],[8,5.5,-10]]
-// The GLB spans four metres along local Z. Scale both horizontal axes only.
-export const bridgeScale=1.25
+// Deck spans local X, from -1.27 to +1.27. Rails run along Z = ±0.705.
+export const bridgeScale=5/2.54
 export const bridgeSize = {
-  length:4*bridgeScale,width:1.91*bridgeScale,rail:.892*bridgeScale,
-  post:.18*bridgeScale,entry:.07,rise:.43,
+  length:5,width:2.4,rail:1.13,post:.22,entry:.06,rise:.43,
 }
 export function deck(along:number) {
   const {length,entry,rise}=bridgeSize
@@ -36,7 +35,8 @@ export class Collision {
       for(const side of [-rail,rail]) this.box(0,side,length,post)
     })
     this.place(stairs,()=>{
-      for(const side of [-1.38,1.38]) this.box(side,0,.15,7.6)
+      for(const {top} of flights) for(const side of [-1.29,1.29])
+        this.box(side,top+flightLength/2,.2,flightLength+.14)
     })
   }
 
@@ -97,7 +97,7 @@ export class Collision {
       })) continue
       if(o.kind==='cliff'){
         const [side,run]=local(x,z,stairs)
-        if(Math.abs(side)<=1.38 && Math.abs(run)<=4.25) continue
+        if(Math.abs(side)<=1.29 && flights.some(({top})=>Math.abs(run-top)<.55)) continue
       }
       const len=Math.hypot(u,v)
       if(!len) return [0,0]
