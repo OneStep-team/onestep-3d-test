@@ -121,7 +121,8 @@ export function createVillage() {
     for (let i=0;i<=count;i++) {
       const p = path.getPoint(i/count), t = path.getTangent(i/count)
       for (const f of across) {
-        const wobble=color===pathTint ? .065*Math.sin(p.x*3+p.z*4+5*f) : 0
+        const wobble=color===pathTint ? .065*Math.sin(p.x*3+p.z*4+5*f)
+          : color===water ? .083*Math.sin(p.x*1.3+p.z*1.7+4*f)*Math.abs(2*f-1) : 0
         const k=(f-.5)*width+wobble
         const x = Math.abs(p.x) >= edge ? Math.sign(p.x)*edge : p.x+t.z*k
         const z = Math.abs(p.z)>=edge ? Math.sign(p.z)*edge : p.z-t.x*k
@@ -138,10 +139,16 @@ export function createVillage() {
     g.setIndex(faces)
     g.computeVertexNormals()
     add(g,color,0,0,0)
-    const current=currents.get(parts[parts.length-1])
+    const surface=parts[parts.length-1]
+    const current=currents.get(surface)
     if(current && (color===water||color===0xfffcdf)){
+      // Carry bank-to-bank position and distance along each bend into the shader.
+      const channel=new T.BufferAttribute(new Float32Array(faces.length*2),2)
+      surface.setAttribute('channel',channel)
+      const lengths=path.getLengths(count)
       const tangents=Array.from({length:count+1},(_,i)=>path.getTangent(i/count))
       faces.forEach((index,i)=>{
+        channel.setXY(i,across[index%n],lengths[Math.floor(index/n)])
         const t=tangents[Math.floor(index/n)]
         if(color===water) current.setXYZ(i,t.x,t.z,0)
         else current.setXYZ(i,-t.z,t.x,3)
@@ -580,7 +587,14 @@ export function createVillage() {
   for(const kind of new Set(finishes.values())){
     const layer=parts.filter(g=>finishes.get(g)===kind && !replaceable.has(g))
     if(!layer.length) continue
-    if(kind==='river') for(const g of layer) g.setAttribute('current',currents.get(g)!)
+    if(kind==='river') for(const g of layer){
+      g.setAttribute('current',currents.get(g)!)
+      if(!g.hasAttribute('channel')){
+        const coords=new T.BufferAttribute(new Float32Array(g.attributes.position.count*2),2)
+        for(let i=0;i<coords.count;i++)coords.setXY(i,.5,g.attributes.position.getZ(i))
+        g.setAttribute('channel',coords)
+      }
+    }
     const mesh=bake(layer)
     surfaces.set(kind,mesh)
     village.add(mesh)

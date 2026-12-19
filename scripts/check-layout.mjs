@@ -42,8 +42,11 @@ try {
     }
     console.log('PASS water GLB',file)
   }
-  const {position,current}=surfaces.get('river').geometry.attributes
+  const {position,current,channel}=surfaces.get('river').geometry.attributes
   assert.equal(position.count,current.count)
+  assert.equal(channel.count,position.count)
+  assert(channel.array.every(Number.isFinite),'finite channel coordinates')
+  assert(channel.array.some((d,i)=>i%2===1 && d>30),'continuous main river distance')
   const types=new Set()
   let toBeach=false, toVillage=false
   for(let i=0;i<current.count;i++){
