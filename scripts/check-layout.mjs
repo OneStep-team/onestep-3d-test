@@ -48,24 +48,29 @@ try {
   assert(channel.array.every(Number.isFinite),'finite channel coordinates')
   assert(channel.array.some((d,i)=>i%2===1 && d>30),'continuous main river distance')
   const types=new Set()
-  let toBeach=false, toVillage=false
+  let toInlet=false, toVillage=false
   for(let i=0;i<current.count;i++){
     const x=position.getX(i),z=position.getZ(i),type=current.getZ(i)
     types.add(type)
     if(type!==0)continue
-    if(x < -9 && z < -11 && current.getZ(i)===0 && current.getY(i)<-.5)toBeach=true
+    if(x < -9 && z < -9 && current.getX(i)<-.5)toInlet=true
     if(x>6 && z>8 && current.getY(i)>.5)toVillage=true
   }
   assert.equal(types.size,5,'flow, sea, cascades, surf and landing foam')
-  assert(toBeach&&toVillage,'both downstream branches carry water away from the falls')
+  assert(toInlet&&toVillage,'both downstream branches carry water away from the falls')
   const groundRay=new Raycaster(new Vector3(),new Vector3(0,-1,0))
   const keepClear=['soil','river','square'].map(kind=>surfaces.get(kind))
-  // Sample both sides of the surf to catch gaps at the river mouth.
-  for(const [x,z] of [[-11.7,-15.5],[-12.5,-16.8],[-13.4,-18.15],[-14.12,-19.43]]){
+  // The former outlet is dry up to the surf, with room to cross on foot.
+  for(const [x,z] of [[-11.55,-13.1],[-11.7,-15.5],[-12.5,-16.3]]){
     groundRay.ray.origin.set(x,1,z)
-    const hit=groundRay.intersectObject(surfaces.get('river'))[0]
-    assert(hit && hit.point.y>.057,'river reaches past surf at '+[x,z])
+    assert.equal(groundRay.intersectObject(surfaces.get('river')).length,0,'dry beach at '+[x,z])
+    const hit=groundRay.intersectObject(surfaces.get('soil'))[0]
+    assert(hit && Math.abs(hit.point.y-.02)<.001,'sand height at '+[x,z])
+    assert(!collision.blocked(x,z),'walkable sand at '+[x,z])
   }
+  const crossing={x:-14,z:-13.1}
+  collision.move(crossing,3.6,0)
+  assert(Math.abs(crossing.x+10.4)<.01,'cross the former outlet')
   // Check each actual board against the walking surface when local assets exist.
   const bridgeFile='assets/blender_lab/han_glb/glb/bridge.glb'
   if(existsSync(bridgeFile)){
@@ -159,7 +164,7 @@ try {
     plaza:[0,8], home:world(lots.cottage,.74,2.72), playground:[-12.7,.35],
     swing:world(playground.swing,0,1.65), slide:world(playground.slide,-2.35,0),
     sandpit:world(playground.sandpit,0,-1.48), seesaw:world(playground.seesaw,0,-.95),
-    beach:[-16,-13],bakery:world(lots.bakery,0,2.05),
+    beach:[-16,-13], sand:[-11.55,-13.1],bakery:world(lots.bakery,0,2.05),
     hall:world(lots.town_hall,0,2.68), bus:[17,-13.4],
   }
   for(const [name,point] of Object.entries(targets)) check(seen[index(...point)]===1,name)
@@ -169,7 +174,7 @@ try {
     check(seen[index(x,z)]===1,'bench approach '+[x,z].map(n=>n.toFixed(1)))
   }
   for(const [name,point] of Object.entries({
-    water:[-5.5,-9.7], sea:[-23,-21], outlet:[-11.55,-13.1], fountain:[0,5],
+    water:[-5.5,-9.7], sea:[-23,-21], inlet:[-9.65,-10.05], fountain:[0,5],
     home:[-12.2,11],tree:[4.3,12.4],fence:world(lots.cottage,2.85,0),
     gate:world(lots.cottage,-.2,3),sign:world(lots.bakery,-2.14,2.64),
     barrel:world(lots.bakery,2.71,.8),table:world(lots.bakery,1.57,2.92),

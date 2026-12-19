@@ -1,8 +1,8 @@
 # 한걸음 · 3D 마을 실험실
 
-52 × 52m 마을을 걸으며 건물, 길, 식생의 간격과 캐릭터 시점을 확인하는 Vue 3 + Three.js 프로젝트입니다. **STEP 14**에서는 폭포에서 마을과 바다로 갈라지는 물길에 GLB 물 애니메이션을 연결했습니다.
+52 × 52m 마을을 걸으며 건물, 길, 식생의 간격과 캐릭터 시점을 확인하는 Vue 3 + Three.js 프로젝트입니다. **STEP 14**에서는 폭포와 강, 해변에 GLB 물 애니메이션을 적용했습니다. 서쪽 물길은 잔디 끝에서 멈추고 해안선까지 모래사장이 이어집니다.
 
-![STEP 12 이후 마을 전경과 조작 메뉴](docs/screenshots/team-overview.png)
+![폭포 아래 물길과 모래사장 입구](docs/screenshots/water-assets/village-outlet.png)
 
 **처음이라면** [설치와 실행](#start) → [마을과 단독 보기](#preview) → [모델 수정 요청](#request) 순서로 따라오세요. **개발 과정은 [단계별 PR의 실행 화면 사진](#history)을 봐 주세요.**
 
@@ -48,7 +48,7 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 | 원하는 파일만 회전하고 확대 | [단독 뷰어](http://localhost:5174/viewer.html) |
 | 같은 모델을 두 화면에서 비교 | [분수 단독](http://localhost:5174/viewer.html?model=fountain) · [광장에 놓인 분수](http://localhost:5174/?model=fountain) |
 | 건물 크기와 입구 | [주택](http://localhost:5174/?model=cottage) · [빵집](http://localhost:5174/?model=bakery) · [마을회관](http://localhost:5174/?model=town_hall) |
-| 환경 애니메이션 | [폭포](http://localhost:5174/?model=waterfall) · [두 갈래 물길](http://localhost:5174/?model=outlet) · [강](http://localhost:5174/?model=river) · [하구](http://localhost:5174/?model=estuary) · [해변](http://localhost:5174/?model=beach) |
+| 환경 애니메이션 | [폭포](http://localhost:5174/?model=waterfall) · [두 갈래 물길](http://localhost:5174/?model=outlet) · [강](http://localhost:5174/?model=river) · [모래사장 입구](http://localhost:5174/?model=estuary) · [해변](http://localhost:5174/?model=beach) |
 
 ### 새 물 모델 네 가지 확인하기
 
@@ -56,11 +56,11 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 
 네 모델 중 하나를 열면 위쪽에 전환 버튼이 나타납니다. **Ⅱ 멈춤**으로 물을 정지하고 **▶ 재생**으로 다시 움직입니다. 동작 줄이기 설정이 켜져 있으면 재생 버튼을 눌러 시작하세요.
 
-분수는 마을 광장에도 배치했습니다. 폭포·강·해변은 나무와 바위, 지형이 포함된 독립 타일입니다. 마을의 **가까이 보기**에서 폭포·두 갈래 물길·해변을 선택하고 **단독 보기**를 누르면 각각 해당 타일이 열립니다. 마을은 기존 다리와 길을 유지하면서 폭포의 낙수와 물보라를 4단 절벽에 맞추고, 강과 바다의 색상 및 노멀 맵을 곡선 수면에 입힙니다. 물길을 따라가려면 **폭포 → 두 갈래 물길 → 강** 또는 **두 갈래 물길 → 하구 → 해변** 순서로 선택하세요.
+분수는 마을 광장에도 배치했습니다. 폭포·강·해변은 나무와 바위, 지형이 포함된 독립 타일입니다. 마을의 **가까이 보기**에서 폭포·두 갈래 물길·해변을 선택하고 **단독 보기**를 누르면 각각 해당 타일이 열립니다. 마을은 기존 다리와 길을 유지하면서 폭포의 낙수와 물보라를 4단 절벽에 맞추고, 강과 바다의 색상 및 노멀 맵을 곡선 수면에 입힙니다. 물길과 해변을 비교하려면 **폭포 → 두 갈래 물길 → 강** 또는 **두 갈래 물길 → 모래사장 입구 → 해변** 순서로 선택하세요.
 
 ### 분수로 연습하기
 
-1. 마을에서 **GLB 24/24**가 뜨면 **가까이 보기 → 분수**를 선택합니다. 숫자는 마을에 연결한 모델 종류입니다. 주황색 캡슐은 시점과 통로 폭을 확인하는 임시 캐릭터입니다.
+1. 마을에서 **GLB 24/24**가 뜨면 **가까이 보기 → 분수**를 선택합니다. 24는 마을에 배치하는 모델 종류 수입니다. 폭포·강·해변은 지형에 필요한 부분만 사용하므로 이 숫자에 포함되지 않습니다. 주황색 캡슐은 시점과 통로 폭을 확인하는 임시 캐릭터입니다.
 2. **단독 보기**를 누릅니다. 위 목록에서 [GLB 폴더](assets/blender_lab/han_glb/glb)의 **97개 파일**을 선택할 수 있습니다. **정면 · 측면 · 기본 시점**으로 모양을 확인하고 화면의 가로 × 높이 × 깊이(m)를 기록합니다. 화면에 맞춰 자동으로 확대하므로 크기는 표시된 숫자로 비교합니다.
 3. **마을에서 보기**로 같은 모델의 실제 위치를 확인합니다. **그 외 GLB**는 아직 마을에 연결되지 않아 **마을 전경**으로 돌아갑니다. 바람 애니메이션은 마을에서 확인하세요.
 4. **GLB 24/24**를 누르면 기본 도형인 **블록아웃**으로 바뀝니다. 다시 누르면 복원됩니다. **Ⅱ / ▶**는 환경만 멈추거나 재생합니다. 기기의 동작 줄이기가 켜져 있으면 처음에는 정지 상태입니다.
@@ -79,9 +79,18 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 
 ## 3. 다음 작업과 수정 요청 방법
 
-**STEP 13 · 개별 GLB 다듬기** — 한 번에 한 모델씩 정면과 측면을 비교합니다. 따뜻한 베이지, 연두, 하늘색과 둥근 모서리, 단순한 로우폴리 형태를 기준으로 합니다. 분수부터 검토하고 나무, 다리, 건물로 넓혀 가는 순서를 제안합니다.
+### 현재 적용 상태
 
-**STEP 14 · 마을에 다시 적용하기** — 교체한 모델마다 바닥 높이, 방향, 주변 간격, 충돌, 그림자와 애니메이션을 확인합니다. 시소와 모래놀이대는 현재 기본 도형입니다. 새 GLB를 배치할 때도 같은 순서로 확인합니다.
+- **STEP 13**에서 분수·폭포·강·해변 모델을 교체하고 단독 뷰어에 재생과 일시정지를 추가했습니다.
+- **STEP 14**에서 마을의 4단 폭포와 강, 해안선을 기존 지형에 맞췄습니다. [모래사장 입구](http://localhost:5174/?model=estuary)에서 야자수 사이에 모래가 이어지는지 확인하세요. 걷기 모드에서는 예전 수로를 가로질러 이동할 수 있고 바다 앞에서 멈춥니다.
+
+![서쪽 물길이 끝나는 지점과 해안선](docs/screenshots/water-assets/village-estuary.png)
+
+### 남은 작업
+
+1. 그네를 다듬고 기본 도형으로 표시되는 시소의 GLB를 제작합니다. 모래놀이대도 현재 기본 도형입니다.
+2. 마을 전체 울타리 간격과 모래사장 크기, 다리의 혼합된 색상을 확인합니다.
+3. 주택과 가로등의 조명 세기, 마을 전체의 따뜻한 색감을 조정합니다. 변경할 때마다 단독 보기와 실제 마을에서 바닥 높이, 방향, 충돌, 그림자와 애니메이션을 비교합니다.
 
 **수정을 요청하는 팀원**은 파일명과 원하는 변화, 유지할 부분을 알려 주세요. 단독 보기와 마을 화면을 한 장씩 붙이면 위치와 크기를 확인하기 쉽습니다. 아래 문장을 복사해 바꿔 쓰세요.
 
@@ -89,18 +98,18 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 
 ### 직접 교체하는 사람을 위한 순서
 
-1. 작업 중인 변경을 먼저 저장하고 최신 `main`에서 작업 브랜치를 만듭니다.
+1. 작업 중인 변경을 먼저 저장하고 최신 `dev`에서 작업 브랜치를 만듭니다.
 
    ```sh
-   git switch main
+   git switch dev
    git pull --ff-only
-   git switch -c feat/refine-fountain
+   git switch -c codex/refine-fountain
    ```
 
 2. [assets/blender_lab/han_glb/glb](assets/blender_lab/han_glb/glb) 안의 대상 파일을 **같은 이름**으로 교체합니다. 저장소 밖 폴더나 별도 다운로드는 필요 없습니다. 일반적으로 1단위는 1m, Y축은 위, 정면은 +Z입니다. 기존 모델의 바닥 기준점, 크기와 축을 먼저 확인하세요.
 3. 단독 뷰어에서 **파일 다시 읽기**를 누르고 마을은 새로고침합니다. 새 파일이 목록에 없으면 서버를 재시작합니다. 새 파일을 폴더에 넣으면 단독 목록에는 나타나지만 마을에 자동 배치되지는 않습니다.
 4. 아래 표에서 해당 항목을 점검한 뒤 `npm test`와 `npm run build`를 실행합니다. 테스트는 주요 목적지 접근, 장애물, 다리 판자 높이, 식생과 길·물의 겹침 등을 검사합니다. 모델의 외형과 카메라 가림은 직접 비교해야 합니다.
-5. `git status`로 파일을 확인하고 수정한 GLB와 필요한 코드만 커밋합니다. GitHub에서 작업 브랜치로 PR을 열고 이슈 번호, 크기 변화, 테스트 결과와 전후 사진을 첨부합니다.
+5. `git status`로 파일을 확인하고 수정한 GLB와 필요한 코드만 커밋합니다. 작업 브랜치에서 `dev`로 PR을 열고 이슈 번호, 크기 변화, 테스트 결과와 전후 사진을 첨부합니다.
 
 | 바뀐 내용 | 함께 확인할 곳 |
 | --- | --- |
@@ -109,7 +118,7 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 | 통로 폭과 지면 높이 | [Collision.ts](src/game/Collision.ts)의 `bridgeSize`, `deck` 및 [배치 검사](scripts/check-layout.mjs)의 개수와 접근 좌표. 다리 3곳은 같은 GLB를 사용합니다. |
 | 분수·그네·식생의 움직임 | [Environment.ts](src/game/Environment.ts). [Water.ts](src/game/Water.ts)는 `Water_` 수면에 색상·노멀 맵을 사용하고 `Fall_`·`Jet_` 재질의 무늬를 이동합니다. 그네의 `Seat` 메시와 회전축 높이 2.23m가 바뀌면 연결 코드도 수정합니다. |
 | 그림자와 바닥 질감 | [Daylight.ts](src/game/Daylight.ts)의 `footprints`와 [Surfaces.ts](src/game/Surfaces.ts). 마을의 고정 그림자는 모델 전환 때 갱신됩니다. |
-| 꽃과 지형 | 마을의 `flowers_01`은 `flowers_01_natural.glb`를 사용합니다. `flowers_07`, `flowers_15`는 마을에서만 받침을 숨기고 4cm 내립니다. 강·해변의 Water_river, Water_sea 재질과 폭포의 Fall_ 메시를 유지하세요. 위치와 높이가 바뀌면 Waterways.ts의 낙수 기준점, Village.ts의 물길과 충돌을 확인하세요. |
+| 꽃과 지형 | 마을의 `flowers_01`은 `flowers_01_natural.glb`를 사용합니다. `flowers_07`, `flowers_15`는 마을에서만 받침을 숨기고 4cm 내립니다. 강·해변의 Water_river, Water_sea 재질과 폭포의 Fall_ 메시를 유지하세요. 위치와 높이가 바뀌면 [Waterways.ts](src/game/Waterways.ts)의 낙수 기준점, Village.ts의 물길과 충돌을 확인하세요. |
 
 ### 실행이 안 될 때
 
@@ -119,7 +128,7 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 
 <a id="history"></a>
 
-## 4. STEP 1~12 개발 기록
+## 4. STEP 1~14 개발 기록
 
 **각 PR 본문의 실행 화면 사진**에서 단계별 변화를 확인할 수 있습니다. STEP 6~12는 당시 캡처와 함께 한 작업 트리의 코드를 기능별로 나눠 기록했습니다. 실행은 이 저장소의 최신 `main`에서 진행하세요.
 
@@ -137,3 +146,8 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 | 10 | 놀이터 이동과 강변 식생 배치 | [#15](https://github.com/OneStep-team/onestep-3d-test/issues/15) | [PR #22 사진](https://github.com/OneStep-team/onestep-3d-test/pull/22) |
 | 11 | 물길과 자연환경 애니메이션 | [#16](https://github.com/OneStep-team/onestep-3d-test/issues/16) | [PR #23 사진](https://github.com/OneStep-team/onestep-3d-test/pull/23) |
 | 12 | 마을과 모델 뷰어의 조명 및 색감 통일 | [#17](https://github.com/OneStep-team/onestep-3d-test/issues/17) | [PR #24 사진](https://github.com/OneStep-team/onestep-3d-test/pull/24) |
+| 13 | 물 모델 4개와 단독 뷰어 애니메이션 | [#30](https://github.com/OneStep-team/onestep-3d-test/issues/30) | [PR #31 사진](https://github.com/OneStep-team/onestep-3d-test/pull/31) |
+| 14 | 4단 폭포와 바위 | [#32](https://github.com/OneStep-team/onestep-3d-test/issues/32) | [PR #35 사진](https://github.com/OneStep-team/onestep-3d-test/pull/35) |
+| 14 | 강과 두 갈래 물길 | [#33](https://github.com/OneStep-team/onestep-3d-test/issues/33) | [PR #36 사진](https://github.com/OneStep-team/onestep-3d-test/pull/36) |
+| 14 | 해안선과 파도 적용 | [#34](https://github.com/OneStep-team/onestep-3d-test/issues/34) | [PR #37 사진](https://github.com/OneStep-team/onestep-3d-test/pull/37) |
+| 14 | 서쪽 물길 단축과 모래사장 보행 구간 복원 | [#38](https://github.com/OneStep-team/onestep-3d-test/issues/38) | [PR #39 사진](https://github.com/OneStep-team/onestep-3d-test/pull/39) |

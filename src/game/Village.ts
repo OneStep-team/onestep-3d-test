@@ -109,21 +109,33 @@ export function createVillage() {
   function ball(c:number,x:number,y:number,z:number,r:number) {
     add(new T.IcosahedronGeometry(r,1),c,x,y,z)
   }
-  function strip(points:Point[], width:number, color:number, height:number) {
+  function strip(points:Point[], width:number, color:number, height:number, roundEnd=false) {
     const path = new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,height,z)))
     const coords:number[] = []
-    const count = points.length * 6
+    const segments = points.length * 6
+    const count = segments + (roundEnd ? 12 : 0)
     const across=color===water ? [0,.055,.24,.76,.945,1] : color===pathTint ? [0,.08,.92,1] : [0,1]
     const n=across.length
     if(color===water || color===0x86d7db) {
-      collision.line(path.getPoints(count).map(p=>[p.x,p.z]),width/2,'bank')
+      collision.line(path.getPoints(segments).map(p=>[p.x,p.z]),width/2,'bank')
     }
+    const lengths=path.getLengths(segments)
+    const tangents:T.Vector3[]=[]
     for (let i=0;i<=count;i++) {
-      const p = path.getPoint(i/count), t = path.getTangent(i/count)
+      const u=Math.min(i/segments,1)
+      const p=path.getPoint(u), t=path.getTangent(u)
+      tangents.push(t)
+      // Round the end to match the last capsule in the bank collider.
+      const angle=i>segments ? (i-segments)/(count-segments)*Math.PI/2 : 0
+      if(i>segments){
+        const advance=width/2*Math.sin(angle)
+        p.addScaledVector(t,advance)
+        lengths.push(lengths[segments]+advance)
+      }
       for (const f of across) {
         const wobble=color===pathTint ? .065*Math.sin(p.x*3+p.z*4+5*f)
           : color===water ? .083*Math.sin(p.x*1.3+p.z*1.7+4*f)*Math.abs(2*f-1) : 0
-        const k=(f-.5)*width+wobble
+        const k=((f-.5)*width+wobble)*Math.cos(angle)
         const x = Math.abs(p.x) >= edge ? Math.sign(p.x)*edge : p.x+t.z*k
         const z = Math.abs(p.z)>=edge ? Math.sign(p.z)*edge : p.z-t.x*k
         coords.push(T.MathUtils.clamp(x,-edge,edge),height,T.MathUtils.clamp(z,-edge,edge))
@@ -145,8 +157,6 @@ export function createVillage() {
       // Carry bank-to-bank position and distance along each bend into the shader.
       const channel=new T.BufferAttribute(new Float32Array(faces.length*2),2)
       surface.setAttribute('channel',channel)
-      const lengths=path.getLengths(count)
-      const tangents=Array.from({length:count+1},(_,i)=>path.getTangent(i/count))
       faces.forEach((index,i)=>{
         channel.setXY(i,across[index%n],lengths[Math.floor(index/n)])
         const t=tangents[Math.floor(index/n)]
@@ -188,7 +198,7 @@ export function createVillage() {
     add(solid.rotateX(-Math.PI/2),color,0,bottom,0)
   }
   // Follow the beach around the west edge of the waterfall.
-  slab([[-26,-26],[-2,-26],[-8.4,-13],[-9.4,-11.8],[-11.8,-10.9],
+  slab([[-26,-26],[-2,-26],[-8.4,-13],[-9.4,-11.55],[-10.7,-10.95],[-11.8,-10.9],
     [-14,-10.2],[-17,-9.4],[-22,-10.7],[-26,-11]],0,.02,sand)
 
   // Fill the offshore side of the shore as well as its curved edge.
@@ -203,12 +213,10 @@ export function createVillage() {
   strip(coast,1.45,0x86d7db,.048)
   strip(coast.map(([x,z])=>[x+.18,z+.52]),.27,0xfffcdf,.057)
 
-  // The lowest plunge pool feeds both the village river and the beach outlet.
-  const outlet:Point[]=[river[2],[-7.6,-9.55],[-9.95,-10.8],[-11.55,-13.1],
-    [-11.7,-15.5],[-13.4,-18.15],[-14.35,-19.85]]
-  strip(outlet.slice(0,4),3.38,0xe1ba8f,.024)
-  // One continuous ribbon sits above the surf through the entire estuary.
-  strip(outlet,2.95,water,.062)
+  // End the west arm at the grass line. The sand beyond stays walkable.
+  const inlet:Point[]=[river[2],[-7.6,-9.55],[-9.65,-10.05]]
+  strip(inlet,3.38,0xe1ba8f,.024,true)
+  strip(inlet,2.95,water,.033,true)
   disc(water,-5.65,.023,-9.65,1.78,.029)
 
   for(const {level,outline} of terraces) {
