@@ -114,10 +114,19 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     inside = false
     render()
   }
+  // Keep the user's orbit and zoom relative to the fitted view on rotation.
+  let framing: 'plan' | 'overview' | 'detail' = 'plan'
+  function fittedZoom() {
+    if (framing === 'plan') return .9
+    if (framing === 'detail') return 1
+    // The projected village is about two thirds as tall as it is wide.
+    return Math.min(camera.right * 2 * .94, camera.top * 2 * 1.24) / MAP_METRES
+  }
   function reset(top = false) {
+    framing = top ? 'plan' : 'overview'
     controls.target.set(0, top ? 0 : 4.4 * metresPerUnit, 0)
     camera.position.set(0, 80 * metresPerUnit, top ? 0 : 121 * metresPerUnit)
-    camera.zoom = top ? .9 : Math.min(1.26, camera.right / (MAP_METRES/2 + 1.5))
+    camera.zoom = fittedZoom()
     camera.updateProjectionMatrix()
     controls.update()
     render()
@@ -125,14 +134,15 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
+    const relativeZoom = camera.zoom / fittedZoom()
     const units = MAP_METRES / Math.min(w * .88, Math.max(h * .5, h - 175))
     camera.right = w * units / 2
     camera.left = -camera.right
     camera.top = h * units / 2
     camera.bottom = -camera.top
+    camera.zoom = THREE.MathUtils.clamp(relativeZoom * fittedZoom(), controls.minZoom, controls.maxZoom)
     camera.updateProjectionMatrix()
-    walk.camera.aspect = w / h
-    walk.camera.updateProjectionMatrix()
+    walk.resize(w, h)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.setSize(w, h, false)
     render()
@@ -237,6 +247,7 @@ export function createWorld(canvas: HTMLCanvasElement, stick: HTMLElement, repor
     },
     setMotion:environment.setEnabled,
     inspect(name:ViewTarget) {
+      framing = 'detail'
       const {focus:[x,z,angle],height,span}={...models,...scenery}[name]
       const a=THREE.MathUtils.degToRad(angle+18)
       controls.target.set(x,height,z).multiplyScalar(metresPerUnit)

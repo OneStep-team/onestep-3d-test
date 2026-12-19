@@ -48,6 +48,15 @@ function toggleMotion() {
   resetSample()
   world?.setMotion(motion.value)
 }
+function resetView() {
+  resetSample()
+  world?.reset()
+}
+function shortcut(event: KeyboardEvent) {
+  if (!ready.value || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.code === 'KeyM') switchView()
+  if (event.code === 'KeyR') resetView()
+}
 function switchView() {
   resetSample()
   walking.value = !walking.value
@@ -67,6 +76,7 @@ onMounted(async () => {
     }
     if (query.get('view') === 'overview') switchView()
     ready.value = true
+    window.addEventListener('keydown', shortcut)
   } catch (error) {
     console.error(error)
     failed.value = true
@@ -74,6 +84,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', resetSample)
+  window.removeEventListener('keydown', shortcut)
   world?.dispose()
   world = undefined
 })
@@ -96,7 +107,33 @@ onUnmounted(() => {
       </div>
       <div class="stats">{{ fps }} FPS · 호출 {{ calls }} · 삼각형 {{ triangles.toLocaleString('ko-KR') }}</div>
     </section>
-    <button class="view" v-if="ready" @click="switchView">{{ walking ? '마을 전경' : '걷기' }}</button>
+    <template v-if="ready">
+      <div v-if="!compare" class="identity">
+        <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true">
+          <path fill="#779739" d="M17 32Q17 23 14 21Q0 21 2 7Q16 6 17 18Q18 2 34 4Q35 21 20 21L21 32Z"/>
+        </svg>
+        한걸음
+      </div>
+      <nav class="view" aria-label="시점 조작">
+        <button class="reset" @click="resetView" title="시점 초기화 (R)" aria-label="시점 초기화" aria-keyshortcuts="R">
+          <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/>
+          </svg>
+        </button>
+        <button @click="switchView" aria-keyshortcuts="M">
+          <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+            <path v-if="walking" d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/>
+            <path v-else d="M15 4a2 2 0 1 1-4 0 2 2 0 0 1 4 0M5 13l2-4 5-2 4 5 4 1M12 7l-2 7 5 2 2 6M10 14l-2 5-4 2"/>
+          </svg>
+          {{ walking ? '마을 전경' : '걷기' }}
+        </button>
+      </nav>
+      <div class="guide">
+        <template v-if="walking"><span><kbd>WASD</kbd> 이동</span><span><kbd>Shift</kbd> 달리기</span></template>
+        <span v-else>우클릭 드래그로 이동</span>
+        <span>드래그 회전</span><span>휠 확대·축소</span>
+      </div>
+    </template>
     <div v-else class="loading">
       <p v-if="failed" role="alert">마을을 열지 못했어요. 연결과 브라우저의 WebGL 2 지원을 확인해 주세요.</p>
       <p v-else role="status">마을을 불러오고 있어요…</p>
@@ -118,10 +155,45 @@ section {
 .options button { flex: auto; padding: 9px 6px; font-size: 13px; background: transparent; border: none; box-shadow: none; cursor: pointer }
 .options [aria-pressed=true] { color: white; background: #516d36 }
 .stats { padding: 5px 7px; font-size: 12px; font-variant-numeric: tabular-nums }
-@media(max-width: 370px) { section + .view { top: calc(91px + env(safe-area-inset-top)) } }
+
 .view {
   position: absolute; top: max(16px, env(safe-area-inset-top));
-  right: max(16px, env(safe-area-inset-right)); cursor: pointer;
+  right: max(16px, env(safe-area-inset-right)); display: flex; gap: 9px;
+}
+.view button { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 46px }
+.view svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2 }
+.view .reset { padding: 0; width: 46px; justify-content: center }
+.identity, .guide, .view .reset { display: none }
+@media (orientation: landscape) and (min-width: 640px) {
+  .identity, .view .reset { display: flex }
+  .identity, .view { top: max(clamp(14px, 3.2vh, 34px), env(safe-area-inset-top)) }
+  .view { right: max(3vw, calc(12px + env(safe-area-inset-right))) }
+  .identity {
+    position: absolute; left: max(3vw, calc(12px + env(safe-area-inset-left)));
+    align-items: center; gap: 8px; pointer-events: none; background: #fff9e7; border: 1px solid white;
+    padding: 7px 21px 8px 15px; border-radius: 32px; box-shadow: 0 3px 12px #493c2826;
+    font-size: 21px; font-weight: 800; letter-spacing: -.05em;
+  }
+  .stick {
+    bottom: max(7vh, calc(18px + env(safe-area-inset-bottom)));
+    left: max(6vw, calc(18px + env(safe-area-inset-left)));
+    width: clamp(100px, 17vh, 144px);
+  }
+  .view button { font-size: 15px; min-height: 48px }
+  .view .reset { width: 48px }
+}
+@media (orientation: landscape) and (min-width: 640px) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .stick { display: none }
+  .guide {
+    display: flex; align-items: center; position: absolute; left: 3vw; bottom: 4vh;
+    gap: 16px; color: #fffbec; font-size: 13px; padding: 11px 18px; border-radius: 24px;
+    background: #333820bf; box-shadow: 0 2px 10px #31250d14; pointer-events: none;
+  }
+  kbd { border: 1px solid #fffbec94; border-radius: 5px; padding: 2px 5px; font: 600 12px system-ui; margin-right: 3px }
+  .view button:hover { background: #e8f2cb }
+}
+@media(max-width: 395px) {
+  section + .view { top: calc(100px + env(safe-area-inset-top)) }
 }
 .loading { position: absolute; inset: 0; display: grid; place-items: center; background: inherit; padding: 20px }
 </style>
