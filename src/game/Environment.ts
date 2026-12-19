@@ -1,11 +1,11 @@
 import { hanWater } from './Water'
 import * as T from 'three'
-import type { Model } from './Models'
+import { disposeMesh, type Model } from './Models'
 import { falls, reach, rise, world } from './Terraces'
 import type { Pose } from './Terraces'
 
 export const scenery={
-  waterfall:{label:'폭포',focus:[-2.1,-15.9,-17],height:3.55,span:12.2},
+  waterfall:{label:'폭포',focus:[-1.2,-15.9,-12],height:4.35,span:13.7},
   outlet:{label:'두 갈래 물길',focus:[-6.35,-9.35,-7],height:.7,span:12},
   beach:{label:'해변',focus:[-17,-16.6,155],height:.6,span:10},
 } satisfies Record<string,{label:string;focus:Pose;height:number;span:number}>
@@ -45,6 +45,7 @@ const water:Effect={
     }
   `,
   fragment:`
+    if(hasCascade && (vCurrent.z>3.5 || (vCurrent.z>1.5 && vCurrent.z<2.5)))discard;
     vec2 p=vPoint.xz;
     float t=uSeconds;
     if(vCurrent.z>2.5){
@@ -122,7 +123,7 @@ function spray(time:Time){
   mesh.name='Waterfall spray'
   for(let i=0;i<count;i++){
     const level=Math.floor(i/32)
-    const [x,z]=world(falls,((i%32)/31-.5)*2.97,-level*reach+.29)
+    const [x,z]=world(falls,((i%32)/31-.5)*2.97,-level*reach+.62)
     const r=.019+.022*((i*17)%23)/23
     mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(x,level*rise+.18,z))
     flight.setXYZW(i,(i*.618)%1,.46+.23*((i*11)%19)/19,.36+.48*((i*13)%17)/17,r)
@@ -136,8 +137,22 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   attach(river,time,'water',water)
   const mist=spray(time)
   scene.add(mist)
+  let cascade:T.Group|undefined
+  let falling:ReturnType<typeof hanWater>|undefined
+  const imported={value:false}
+  const compile=river.onBeforeCompile
+  river.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer)
+    shader.uniforms.hasCascade=imported
+    shader.fragmentShader='uniform bool hasCascade;\n'+shader.fragmentShader
+  }
   let fountain: ReturnType<typeof hanWater> | undefined
-  function bind(models:Map<Model,T.Object3D>){
+  function bind(models:Map<Model,T.Object3D>,cascades?:T.Group){
+    if(cascades){
+      cascade=cascades
+      falling=hanWater(cascade)
+      scene.add(cascade)
+    }
     const model=models.get('fountain')
     if(model) fountain=hanWater(model)
     models.forEach((root,name)=>root.traverse(o=>{
@@ -156,6 +171,7 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
     if(now-last>=32){
       time.value+=Math.min(.1,(now-last)/1000)
       last=now
+      falling?.update(time.value)
       fountain?.update(time.value)
       draw()
     }
@@ -169,10 +185,15 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   document.addEventListener('visibilitychange',sync)
   return {
     bind,
+    setModels(enabled:boolean){
+      imported.value=enabled && !!cascade
+      if(cascade)cascade.visible=enabled
+    },
     setEnabled(value:boolean){enabled=value;sync()},
     dispose(){
       cancelAnimationFrame(frame)
       document.removeEventListener('visibilitychange',sync)
+      if(cascade){scene.remove(cascade);disposeMesh(cascade)}
       scene.remove(mist)
       mist.dispose()
       mist.geometry.dispose()
