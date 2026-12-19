@@ -2,7 +2,7 @@ import * as T from 'three'
 
 export type Point = [number,number]
 export type Pose = [x:number,z:number,degrees:number]
-export const coast:Point[]=[[-26,-16],[-22,-15.5],[-18,-15.7],[-14,-17.1],[-11,-19],[-8,-22],[-6,-26]]
+export const coast:Point[]=[[-26,-20],[-22,-19.3],[-18,-19.45],[-14,-20.25],[-11,-21.35],[-8,-23.1],[-6,-26]]
 export const stairs: Pose = [9,-8.8,-23]
 export const falls: Pose = [-5,-11,-32]
 export const rise = 1.6
@@ -28,7 +28,7 @@ function lip(level:number):Point[] {
   return [-3.5,-2,2,3.5].map(x=>world(falls,x,z))
 }
 function landing(run:number):Point[] {
-  return [-1.65,1.65].map(x=>world(stairs,x,run))
+  return [-2,2].map(x=>world(stairs,x,run))
 }
 
 // Round the contour corners while retaining straight cuts for the water and stairs.
@@ -74,9 +74,14 @@ export function terraceHeight(x:number,z:number) {
   return height
 }
 
+// Each imported staircase has ten treads and rises 1.126 model units.
+export const flightLength=2.7
+export const flights=[{top:.6,base:0},{top:-3.8,base:rise}]
 export function tread(run:number) {
-  const flight = run<-.6 ? 1 : 0
-  if(Math.abs(run)<=.6) return rise
-  const step=Math.ceil((3.8-4.4*flight-run)/.4)
-  return flight*rise + T.MathUtils.clamp(step,1,8)*rise/8
+  for(const {top,base} of flights) {
+    const distance=top+flightLength-run
+    if(distance>=0 && distance<=flightLength)
+      return base+(1+Math.min(9,Math.floor(distance*10/flightLength)))*rise/10
+  }
+  return undefined
 }

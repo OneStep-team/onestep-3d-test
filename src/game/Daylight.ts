@@ -6,9 +6,9 @@ import { terraces } from './Terraces'
 
 // Shared by the village and the standalone GLB viewer. Only the key casts shadows.
 export function daylight(scene:T.Scene){
-  const sun=new T.DirectionalLight(0xffedcf,2.6)
+  const sun=new T.DirectionalLight(0xffedce,2.78)
   sun.position.set(-27,42,20)
-  const sky=new T.HemisphereLight(0xe1f0ff,0xffdbbc,1.7)
+  const sky=new T.HemisphereLight(0xe5f2ff,0xffdfc3,1.78)
   const rim=new T.DirectionalLight(0xfff4d7,.44)
   rim.position.set(20,14,-35)
   scene.add(sun,sky,rim)
@@ -24,7 +24,7 @@ export function villageLight(scene:T.Scene,renderer:T.WebGLRenderer){
   sun.shadow.normalBias=.027
   sun.shadow.bias=-.00009
   sun.shadow.radius=3.1
-  sun.shadow.intensity=.85
+  sun.shadow.intensity=.78
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.shadowMap.autoUpdate=false
@@ -48,7 +48,8 @@ export function softenColors(root:T.Object3D){
       shader.fragmentShader=shader.fragmentShader.replace('#include <tonemapping_fragment>',`
         vec3 lit=gl_FragColor.rgb;
         float luminance=dot(lit,vec3(.2126,.7152,.0722));
-        lit=mix(lit,vec3(luminance),.07);
+        lit=mix(lit,vec3(luminance),.085);
+        lit*=vec3(1.025,1.005,.985);
         lit+=vec3(.018,.015,.023)*(1.-smoothstep(0.,.45,luminance));
         vec3 excess=max(lit-.75,vec3(0.));
         gl_FragColor.rgb=min(lit,vec3(.75))+excess/(1.+excess*4.);
@@ -62,6 +63,7 @@ export function softenColors(root:T.Object3D){
 // Soft contact darkening, painted once from the same transforms as the placed models.
 // Width and depth are falloff radii in model metres.
 const footprints:Partial<Record<Model,[number,number,number]>>={
+  beach_lounger:[.61,1.16,.5],sandbox:[1.82,1.82,.65],seesaw:[1.28,.56,.44],cafe_set:[1.3,.84,.48],
   apple_tree:[1.3,1.15,.65],orange_tree:[1.05,.95,.65],pine:[.98,.91,.56],palm:[.93,.82,.52],
   cottage:[3.55,2.95,.91],bakery:[3.75,2.88,.91],town_hall:[4.48,3.1,.93],
   bench:[1.48,.73,.62],streetlamp:[.49,.46,.66],fountain:[2.65,2.65,.92],

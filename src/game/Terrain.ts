@@ -1,26 +1,41 @@
 import * as THREE from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { sculpt, riverBed } from './Shore'
 
 export const SIZE = 52
 const half = SIZE / 2
 
 export function createTerrain() {
   const terrain = new THREE.Group()
-  const soil = new THREE.Mesh(
-    new RoundedBoxGeometry(SIZE, 1.2, SIZE, 3, 0.3),
-    new THREE.MeshStandardMaterial({ color: 0xd59d73 }),
-  )
-  soil.position.y = -0.88
-  const grass = new THREE.Mesh(
-    new RoundedBoxGeometry(SIZE, 0.45, SIZE, 3, 0.14),
-    new THREE.MeshStandardMaterial({ color: 0xb0d477 }),
-  )
-  grass.position.y = -0.23
-  // The walkable surface is exactly y=0, including the outside cells.
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(SIZE, SIZE),
-    grass.material.clone(),
-  )
+  const geometry=new THREE.PlaneGeometry(SIZE,SIZE,312,312)
+  sculpt(geometry)
+  const ground=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true}))
+  // Interpolate distance before colouring the lip to avoid a sawtooth edge.
+  ground.material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec2 bank; varying vec2 vBank;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vBank=bank;')
+    shader.fragmentShader='varying vec2 vBank;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float lip=smoothstep(.015,.055,vBank.x);
+        float stripe=.96+.04*cos(vMapUv.x*54.+vMapUv.y*36.);
+        vec3 clay=mix(vec3(.57,.29,.14),vec3(.80,.49,.25),smoothstep(-.21,.04,vBank.x));
+        diffuseColor.rgb=mix(clay*stripe*texture2D(map,vMapUv).rgb,diffuseColor.rgb,max(lip,vBank.y));`)
+  }
+  // Close the outside of the cutaway, following the same heights as the top.
+  const walls:number[]=[]
+  for(let side=0;side<4;side++){
+    const point=(t:number)=>new THREE.Vector3(t,0,half).applyAxisAngle(new THREE.Vector3(0,1,0),side*Math.PI/2)
+    for(let i=0;i<312;i++){
+      const a=point(i/6-half),b=point((i+1)/6-half)
+      const c=a.clone().setY(-1.5),d=b.clone().setY(-1.5)
+      a.y=riverBed(a.x,a.z)
+      b.y=riverBed(b.x,b.z)
+      for(const v of [a,c,b,b,c,d])walls.push(v.x,v.y,v.z)
+    }
+  }
+  const sides=new THREE.BufferGeometry()
+  sides.setAttribute('position',new THREE.Float32BufferAttribute(walls,3))
+  sides.computeVertexNormals()
+  const soil=new THREE.Mesh(sides,new THREE.MeshStandardMaterial({color:0xd59d73,side:THREE.DoubleSide}))
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
   const grid = new THREE.Group()
@@ -46,7 +61,7 @@ export function createTerrain() {
   cursor.rotation.x = -Math.PI / 2
   cursor.visible = false
   grid.add(cursor)
-  terrain.add(soil, grass, ground, grid)
+  terrain.add(soil, ground, grid)
   return { terrain, ground, grid, cursor }
 }
 
