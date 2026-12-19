@@ -1,12 +1,15 @@
+import { hanWater } from './Water'
 import * as T from 'three'
-import type { Model } from './Models'
-import { falls, reach, rise, world } from './Terraces'
+import { disposeMesh, type Model } from './Models'
+import { coast, falls, reach, rise, world } from './Terraces'
 import type { Pose } from './Terraces'
 
 export const scenery={
-  waterfall:{label:'폭포',focus:[-2.1,-15.9,-17],height:3.55,span:12.2},
+  waterfall:{label:'폭포',focus:[-1.2,-15.9,-12],height:4.35,span:13.7},
+  river:{label:'강',focus:[4,0,4],height:.55,span:12},
   outlet:{label:'두 갈래 물길',focus:[-6.35,-9.35,-7],height:.7,span:12},
-  beach:{label:'해변',focus:[-17,-16.6,155],height:.6,span:10},
+  estuary:{label:'모래사장 입구',focus:[-11.7,-13.3,12],height:.4,span:9.5},
+  beach:{label:'해변',focus:[-16.4,-15.95,155],height:.6,span:9.8},
 } satisfies Record<string,{label:string;focus:Pose;height:number;span:number}>
 export type ViewTarget=Model|keyof typeof scenery
 
@@ -28,11 +31,50 @@ function attach(material:T.MeshStandardMaterial, time:Time, key:string, fx:Effec
   material.needsUpdate=true
 }
 
+// Project onto the same coast segments as the sea collider. The signed
+// distance drives shoaling, foam and wave phase across the curved beach.
+const shoreline=coast.slice(1).map(([x,z],i)=>{
+  const [a,b]=coast[i]
+  return `shoreSegment(p,vec2(${a.toFixed(2)},${b.toFixed(2)}),vec2(${x.toFixed(2)},${z.toFixed(2)}),d);`
+}).join('\n')
+
 const water:Effect={
   sampleMap:true,
-  attributes:'attribute vec3 current;',
-  declarations:'varying vec3 vCurrent; varying vec3 vPoint;',
+  attributes:'attribute vec3 current; attribute vec2 channel;',
+  declarations:`varying vec3 vCurrent; varying vec3 vPoint; varying vec2 vChannel;
+    uniform bool hasRiver;
+    uniform sampler2D riverColor;
+    uniform sampler2D riverNormal;
+    uniform bool hasSea;
+    uniform sampler2D seaColor;
+    uniform sampler2D seaNormal;
+    void shoreSegment(vec2 p,vec2 a,vec2 b,inout float d){
+      vec2 ab=b-a;
+      vec2 v=p-a-ab*clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);
+      float dist=length(v);
+      if(dist<abs(d))d=dot(v,vec2(ab.y,-ab.x))<0.?-dist:dist;
+    }
+    vec3 ocean(vec2 p,float t){
+      float d=100.;
+      ${shoreline}
+      float along=dot(p,vec2(.82,-.57));
+      float tide=.16*sin(along*1.23+t*1.6)+.07*sin(along*2.8-t*1.9);
+      float u=1.-abs(mod(along*.12,2.)-1.);
+      float wave=d+tide+.13*sin(d*3.7+t*2.);
+      float v=clamp(.31+wave*.21+.085*cos(u*4.7),.03,.99);
+      vec3 paint=texture2D(seaColor,vec2(u,v)).rgb;
+      vec2 uv=p*.18;
+      vec2 n=texture2D(seaNormal,fract(uv+vec2(-.012,-.055)*t)).rg
+            +texture2D(seaNormal,fract(uv*1.7+vec2(.035,-.02)*t)).rg-1.;
+      vec3 blue=mix(vec3(.18,.66,.63),vec3(.055,.30,.55),smoothstep(0.,6.,d));
+      float breaker=1.-smoothstep(1.5,3.55,d);
+      vec3 water=mix(blue,paint,breaker*.82);
+      water=mix(water,vec3(.92,.76,.48),smoothstep(.28,.72,-wave));
+      float crest=sin(4.*d+t*2.4+n.x*3.+sin(along*2.+t));
+      return water*(1.+dot(n,vec2(.12,.18)))+.055*smoothstep(.83,1.,crest);
+    }`,
   vertex:`
+    vChannel=channel;
     vCurrent=current;
     vPoint=position;
     if(current.z>3.5){
@@ -44,8 +86,10 @@ const water:Effect={
     }
   `,
   fragment:`
+    if(hasCascade && (vCurrent.z>3.5 || (vCurrent.z>1.5 && vCurrent.z<2.5)))discard;
     vec2 p=vPoint.xz;
     float t=uSeconds;
+    if(hasSea && vCurrent.z>2.5 && vCurrent.z<3.5)discard;
     if(vCurrent.z>2.5){
       diffuseColor.rgb*=.94+.06*cos(p.x*3.7-t*2.);
     }else if(vCurrent.z>1.5){
@@ -67,6 +111,26 @@ const water:Effect={
       vec3 b=texture2D(map,uv-flow*fract(phase+.5)).rgb;
       vec3 ripple=mix(a,b,abs(2.*phase-1.));
       diffuseColor.rgb*=ripple;
+      if(hasRiver && sea<.5){
+        // Mirror the painted reach at its ends to avoid a hard texture seam.
+        float along=vChannel.y;
+        float v=1.-abs(mod(along/8.,2.)-1.);
+        float bank=vChannel.x-.5;
+        float u=.45+.41*bank+.055*sin(4.9*v-2.)+.014*sin(along*3.-t);
+        vec3 paint=texture2D(riverColor,vec2(u,v+.005*sin(p.x*6.+t))).rgb;
+        vec2 st=vec2(bank,along*.21);
+        vec2 aN=texture2D(riverNormal,fract(st+vec2(t*.012,-t*.07))).rg;
+        vec2 bN=texture2D(riverNormal,fract(st*1.73-vec2(t*.035,t*.028))).rg;
+        float light=dot(aN+bN-1.,vec2(.16,.28));
+        vec3 pool=mix(vec3(.065,.36,.51),vec3(.34,.71,.68),smoothstep(.24,.5,abs(bank)));
+        diffuseColor.rgb=mix(pool,paint,.52)*(.84+.22*ripple+light);
+        diffuseColor.rgb+=.21*smoothstep(.46,.50,abs(bank));
+        // Use one world-space sample where the two ribbons meet under the falls.
+        float fork=1.-smoothstep(1.55,2.75,length(p-vec2(-5.65,-9.65)));
+        vec3 eddy=texture2D(riverColor,vec2(.45,.47)+(p+vec2(5.65,9.65))*.064+.01*sin(p.yx*5.+t)).rgb;
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.09,.36,.51),eddy,.52)*ripple,fork);
+      }
+      if(hasSea && sea>.5)diffuseColor.rgb=ocean(p,t);
       float drift=sin(p.x*1.7+p.y*2.6+t*.43)+sin(p.y*3.4-t*.72);
       float crest=sin(p.x*2.2+p.y*14.-t*2.8+1.7*drift);
       float flicker=sin(p.x*6.1-p.y*3.+t*1.5+drift*2.)+sin(p.y*2.+p.x*4.3-t);
@@ -100,28 +164,6 @@ const swing:Effect={vertex:`
   transformed.yz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*arm+vec2(2.23,0.);
 `}
 
-const jets:Effect={
-  declarations:'varying float vJet;',
-  vertex:`
-    float r=length(position.xz);
-    float pulse=sin(uSeconds*3.1+position.x*2.);
-    transformed.y+=smoothstep(1.06,1.62,position.y)*.086*pulse;
-    vJet=r*53.-uSeconds*10.+position.y*2.;
-  `,
-  fragment:'diffuseColor.rgb+=vec3(.32)*smoothstep(.38,1.,sin(vJet));'
-}
-const basin:Effect={
-  declarations:'varying vec3 vBasin;',
-  vertex:'vBasin=position;',
-  fragment:`
-    float r=length(vBasin.xz);
-    float impact=mix(.84,.34,step(.7,vBasin.y));
-    float d=abs(r-impact);
-    float rings=smoothstep(.68,1.,sin(36.*d-uSeconds*5.8))*exp(-3.8*d);
-    diffuseColor.rgb+=vec3(.38,.36,.31)*rings;
-  `
-}
-
 // A single draw call for ballistic spray at all four landings.
 function spray(time:Time){
   const count=4*32
@@ -143,7 +185,7 @@ function spray(time:Time){
   mesh.name='Waterfall spray'
   for(let i=0;i<count;i++){
     const level=Math.floor(i/32)
-    const [x,z]=world(falls,((i%32)/31-.5)*2.97,-level*reach+.29)
+    const [x,z]=world(falls,((i%32)/31-.5)*2.97,-level*reach+.62)
     const r=.019+.022*((i*17)%23)/23
     mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(x,level*rise+.18,z))
     flight.setXYZW(i,(i*.618)%1,.46+.23*((i*11)%19)/19,.36+.48*((i*13)%17)/17,r)
@@ -157,15 +199,49 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   attach(river,time,'water',water)
   const mist=spray(time)
   scene.add(mist)
-  function bind(models:Map<Model,T.Object3D>){
+  let cascade:T.Group|undefined
+  let falling:ReturnType<typeof hanWater>|undefined
+  const imported={value:false}
+  const hasRiver={value:false}
+  const riverColor={value:null as T.Texture|null}
+  const riverNormal={value:null as T.Texture|null}
+  let channel:T.Group|undefined
+  let shore:T.Group|undefined
+  const hasSea={value:false}
+  const seaColor={value:null as T.Texture|null}
+  const seaNormal={value:null as T.Texture|null}
+  const compile=river.onBeforeCompile
+  river.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer)
+    Object.assign(shader.uniforms,{hasCascade:imported,hasRiver,riverColor,riverNormal,hasSea,seaColor,seaNormal})
+    shader.fragmentShader='uniform bool hasCascade;\n'+shader.fragmentShader
+  }
+  let fountain: ReturnType<typeof hanWater> | undefined
+  function bind(models:Map<Model,T.Object3D>,cascades?:T.Group,stream?:T.Group,sea?:T.Group){
+    shore=sea
+    const waves=sea?.children[0]
+    if(waves instanceof T.Mesh){
+      seaColor.value=waves.material.map
+      seaNormal.value=waves.material.normalMap
+    }
+    channel=stream
+    const waterMesh=stream?.children[0]
+    if(waterMesh instanceof T.Mesh){
+      riverColor.value=waterMesh.material.map
+      riverNormal.value=waterMesh.material.normalMap
+    }
+    if(cascades){
+      cascade=cascades
+      falling=hanWater(cascade)
+      scene.add(cascade)
+    }
+    const model=models.get('fountain')
+    if(model) fountain=hanWater(model)
     models.forEach((root,name)=>root.traverse(o=>{
       if(!(o instanceof T.Mesh)||!(o.material instanceof T.MeshStandardMaterial))return
       if(name==='swing' && o.name.startsWith('Seat')){
         o.geometry.computeBoundingBox()
         if(o.geometry.boundingBox!.min.y<2.2)attach(o.material,time,'swing',swing)
-      }else if(name==='fountain'){
-        if(o.name.startsWith('Jets'))attach(o.material,time,'jets',jets)
-        if(o.material.name==='fountain_55BBD0')attach(o.material,time,'basin',basin)
       }else if(o instanceof T.InstancedMesh && /(_tree$|^pine$|^palm$|^flowers_|^foliage_)/.test(name)){
         attach(o.material,time,'wind-'+name,wind(name))
       }
@@ -177,6 +253,8 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
     if(now-last>=32){
       time.value+=Math.min(.1,(now-last)/1000)
       last=now
+      falling?.update(time.value)
+      fountain?.update(time.value)
       draw()
     }
     frame=requestAnimationFrame(tick)
@@ -189,10 +267,19 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   document.addEventListener('visibilitychange',sync)
   return {
     bind,
+    setModels(enabled:boolean){
+      hasSea.value=enabled && !!seaColor.value && !!seaNormal.value
+      hasRiver.value=enabled && !!riverColor.value && !!riverNormal.value
+      imported.value=enabled && !!cascade
+      if(cascade)cascade.visible=enabled
+    },
     setEnabled(value:boolean){enabled=value;sync()},
     dispose(){
       cancelAnimationFrame(frame)
       document.removeEventListener('visibilitychange',sync)
+      if(shore)disposeMesh(shore)
+      if(channel)disposeMesh(channel)
+      if(cascade){scene.remove(cascade);disposeMesh(cascade)}
       scene.remove(mist)
       mist.dispose()
       mist.geometry.dispose()

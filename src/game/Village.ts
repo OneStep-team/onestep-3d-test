@@ -2,11 +2,12 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import { type Point, type Pose, stairs, falls, rise, reach, terraces, terraceHeight, tread, world, playground } from './Terraces'
+import { coast, type Point, type Pose, stairs, falls, rise, reach, terraces, terraceHeight, tread, world, playground } from './Terraces'
 import { SIZE } from './Terrain'
 import { Collision, bridges, bridgeSize, bridgeScale, deck, local } from './Collision'
 import type { Finish } from './Surfaces'
 import type { Model, Slot } from './Models'
+export const fountainRadius=1.88
 const edge = SIZE/2
 const rad = T.MathUtils.degToRad
 const pathTint = 0xf1c994, sand = 0xffebbf, water = 0x73b7ea, wood = 0x965735, oak = 0xd6985b
@@ -108,20 +109,33 @@ export function createVillage() {
   function ball(c:number,x:number,y:number,z:number,r:number) {
     add(new T.IcosahedronGeometry(r,1),c,x,y,z)
   }
-  function strip(points:Point[], width:number, color:number, height:number) {
+  function strip(points:Point[], width:number, color:number, height:number, roundEnd=false) {
     const path = new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,height,z)))
     const coords:number[] = []
-    const count = points.length * 6
+    const segments = points.length * 6
+    const count = segments + (roundEnd ? 12 : 0)
     const across=color===water ? [0,.055,.24,.76,.945,1] : color===pathTint ? [0,.08,.92,1] : [0,1]
     const n=across.length
     if(color===water || color===0x86d7db) {
-      collision.line(path.getPoints(count).map(p=>[p.x,p.z]),width/2,'bank')
+      collision.line(path.getPoints(segments).map(p=>[p.x,p.z]),width/2,'bank')
     }
+    const lengths=path.getLengths(segments)
+    const tangents:T.Vector3[]=[]
     for (let i=0;i<=count;i++) {
-      const p = path.getPoint(i/count), t = path.getTangent(i/count)
+      const u=Math.min(i/segments,1)
+      const p=path.getPoint(u), t=path.getTangent(u)
+      tangents.push(t)
+      // Round the end to match the last capsule in the bank collider.
+      const angle=i>segments ? (i-segments)/(count-segments)*Math.PI/2 : 0
+      if(i>segments){
+        const advance=width/2*Math.sin(angle)
+        p.addScaledVector(t,advance)
+        lengths.push(lengths[segments]+advance)
+      }
       for (const f of across) {
-        const wobble=color===pathTint ? .065*Math.sin(p.x*3+p.z*4+5*f) : 0
-        const k=(f-.5)*width+wobble
+        const wobble=color===pathTint ? .065*Math.sin(p.x*3+p.z*4+5*f)
+          : color===water ? .083*Math.sin(p.x*1.3+p.z*1.7+4*f)*Math.abs(2*f-1) : 0
+        const k=((f-.5)*width+wobble)*Math.cos(angle)
         const x = Math.abs(p.x) >= edge ? Math.sign(p.x)*edge : p.x+t.z*k
         const z = Math.abs(p.z)>=edge ? Math.sign(p.z)*edge : p.z-t.x*k
         coords.push(T.MathUtils.clamp(x,-edge,edge),height,T.MathUtils.clamp(z,-edge,edge))
@@ -137,10 +151,14 @@ export function createVillage() {
     g.setIndex(faces)
     g.computeVertexNormals()
     add(g,color,0,0,0)
-    const current=currents.get(parts[parts.length-1])
+    const surface=parts[parts.length-1]
+    const current=currents.get(surface)
     if(current && (color===water||color===0xfffcdf)){
-      const tangents=Array.from({length:count+1},(_,i)=>path.getTangent(i/count))
+      // Carry bank-to-bank position and distance along each bend into the shader.
+      const channel=new T.BufferAttribute(new Float32Array(faces.length*2),2)
+      surface.setAttribute('channel',channel)
       faces.forEach((index,i)=>{
+        channel.setXY(i,across[index%n],lengths[Math.floor(index/n)])
         const t=tangents[Math.floor(index/n)]
         if(color===water) current.setXYZ(i,t.x,t.z,0)
         else current.setXYZ(i,-t.z,t.x,3)
@@ -180,9 +198,9 @@ export function createVillage() {
     add(solid.rotateX(-Math.PI/2),color,0,bottom,0)
   }
   // Follow the beach around the west edge of the waterfall.
-  slab([[-26,-26],[-2,-26],[-8.4,-13],[-9.4,-11.8],[-11.8,-10.9],
+  slab([[-26,-26],[-2,-26],[-8.4,-13],[-9.4,-11.55],[-10.7,-10.95],[-11.8,-10.9],
     [-14,-10.2],[-17,-9.4],[-22,-10.7],[-26,-11]],0,.02,sand)
-  const coast:Point[]=[[-26,-16],[-22,-15.5],[-18,-15.7],[-14,-17.1],[-11,-19],[-8,-22],[-6,-26]]
+
   // Fill the offshore side of the shore as well as its curved edge.
   for(let i=1;i<coast.length;i++){
     const [x,z]=coast[i-1], [u,v]=coast[i]
@@ -195,13 +213,10 @@ export function createVillage() {
   strip(coast,1.45,0x86d7db,.048)
   strip(coast.map(([x,z])=>[x+.18,z+.52]),.27,0xfffcdf,.057)
 
-  // The lowest plunge pool feeds both the village river and the beach outlet.
-  const outlet:Point[]=[river[2],[-7.6,-9.55],[-9.95,-10.8],[-11.55,-13.1],
-    [-11.7,-15.5],[-13.4,-18.15]]
-  strip(outlet,3.38,0xe1ba8f,.024)
-  strip(outlet,2.95,water,.033)
-  // Break the surf line at the mouth and blend the last reach into the sea.
-  strip(outlet.slice(-3),2.96,water,.059)
+  // End the west arm at the grass line. The sand beyond stays walkable.
+  const inlet:Point[]=[river[2],[-7.6,-9.55],[-9.65,-10.05]]
+  strip(inlet,3.38,0xe1ba8f,.024,true)
+  strip(inlet,2.95,water,.033,true)
   disc(water,-5.65,.023,-9.65,1.78,.029)
 
   for(const {level,outline} of terraces) {
@@ -247,8 +262,12 @@ export function createVillage() {
         ball(0xe5fbff,x,h-rise+.11,z+.22+.09*Math.sin(j),.19+.055*(j%3))
       }
       for(const s of [-1,1]) {
-        for(let j=0;j<(i===3?1:3);j++) ball(j%2 ? 0xb6a795 : 0xc6b9ac,s*(1.82+.14*j),h-.17+j*.12,z-.4-j*.86,.53-j*.075)
-        ball(0xb2a59a,s*1.82,h-.97,z+.25,.51)
+        // Stagger rounded blocks around the lip and the foot of the drop.
+        const variation=Math.sin(i*4+s*2)
+        box(0xb6ac9e,s*1.92,h-.38,z-.16,.94,1.38,1.42,.15*s,.12*variation,.26)
+        box(0xcabda9,s*1.89,h-1.21,z+.38,1.03,.98,1.12,-.23*s,.08*s,.24)
+        box(0xa79f95,s*2.19,h-1.47,z+1,.73,.62,.81,.42*variation,.11,.19)
+        if(i<3)box(0xc4b9a9,s*1.96,h-.06,z-1.41,.89,.87+variation*.22,1.31,.18*s,.12*s,.26)
       }
     }
   })
@@ -273,8 +292,8 @@ export function createVillage() {
   finishes.set(parts[parts.length-1],'square')
   const fountainStart=parts.length
   slot('fountain',0,.0625,5)
-  collision.circle(0,5,1.8)
-  disc(cream,0,.235,5,1.8,.36)
+  collision.circle(0,5,fountainRadius)
+  disc(cream,0,.235,5,fountainRadius,.36)
   disc(water,0,.42,5,1.37,.045)
   disc(cream,0,.78,5,.41,.77,.24)
   disc(cream,0,1.18,5,.38,.25,.86)
@@ -575,7 +594,14 @@ export function createVillage() {
   for(const kind of new Set(finishes.values())){
     const layer=parts.filter(g=>finishes.get(g)===kind && !replaceable.has(g))
     if(!layer.length) continue
-    if(kind==='river') for(const g of layer) g.setAttribute('current',currents.get(g)!)
+    if(kind==='river') for(const g of layer){
+      g.setAttribute('current',currents.get(g)!)
+      if(!g.hasAttribute('channel')){
+        const coords=new T.BufferAttribute(new Float32Array(g.attributes.position.count*2),2)
+        for(let i=0;i<coords.count;i++)coords.setXY(i,.5,g.attributes.position.getZ(i))
+        g.setAttribute('channel',coords)
+      }
+    }
     const mesh=bake(layer)
     surfaces.set(kind,mesh)
     village.add(mesh)

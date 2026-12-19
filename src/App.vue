@@ -15,6 +15,7 @@ function toggleMotion(){
 }
 function viewerLink(){
   const name=focus.value
+  if(name && name in scenery) return './viewer.html?model='+(name==='outlet'?'river':name==='estuary'?'beach':name)
   return name && names.includes(name as Model)
     ? './viewer.html?model='+modelFile(name) : './viewer.html'
 }
