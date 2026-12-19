@@ -1,3 +1,4 @@
+import { originals } from './OriginalAssets'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -50,19 +51,13 @@ export type Model = keyof typeof models
 export type Slot = {name:Model; matrix:T.Matrix4; railsOnly?:boolean}
 export const names = Object.keys(models) as Model[]
 
-// Checkouts without local GLBs still run.
-const urls = import.meta.glob<string>(
-  '../../assets/blender_lab/han_glb/glb/{sandbox,seesaw,cafe_set,pot_daisy,pot_pink,wood_stairs,pot_violet,pot_marigold,pot_primrose,rock_08,rock_10,flowers_02,flowers_04,flowers_05,flowers_08,fountain,bridge,bench,streetlamp,swing,slide,bus_stop,fence,pine,palm,beach_lounger,flowers_01_natural,flowers_07,flowers_15,foliage_06,foliage_08,foliage_12,foliage_17,rock_03,rock_12,cottage,bakery,town_hall,apple_tree,orange_tree}.glb',
-  {query:'?url', import:'default', eager:true},
-)
-
 export function modelFile(name:string) {
   return name==='flowers_01'?'flowers_01_natural':name
 }
 
 export function modelUrl(name:string) {
   const file=modelFile(name)
-  return urls['../../assets/blender_lab/han_glb/glb/'+file+'.glb']
+  return originals['../../assets/blender_lab/han_glb/glb/'+file+'.glb']
 }
 
 export function disposeMesh(root:T.Object3D) {
