@@ -36,8 +36,18 @@ controls.minDistance=1.12
 controls.maxDistance=18
 const render=()=>renderer.render(scene,camera)
 controls.addEventListener('change',render)
-function view(x=.53,y=.32,z=1){
-  const distance=1.12/Math.sin(Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect)))
+// Fit shallow water tiles and the low circular basin without cropping the corners.
+const waterViews:Record<string,[number,number,number,number]>={
+  fountain:[.1,.58,1,.78],
+  waterfall:[.74,.78,1,1.01],
+  beach:[.83,.79,1,1.03],
+  river:[.86,.83,1,1.03],
+}
+function view(...direction:[]|[number,number,number]){
+  const [x,y,z,fit]=direction.length ? [...direction,1.12] : waterViews[select.value]??[.53,.32,1,1.12]
+  camera.fov=waterViews[select.value]?22:34
+  camera.updateProjectionMatrix()
+  const distance=fit/Math.sin(Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect)))
   camera.position.set(x,y,z).setLength(distance)
   controls.update()
   render()

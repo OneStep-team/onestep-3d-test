@@ -114,11 +114,15 @@ const basin:Effect={
   declarations:'varying vec3 vBasin;',
   vertex:'vBasin=position;',
   fragment:`
-    float r=length(vBasin.xz);
-    float impact=mix(.84,.34,step(.7,vBasin.y));
-    float d=abs(r-impact);
-    float rings=smoothstep(.68,1.,sin(36.*d-uSeconds*5.8))*exp(-3.8*d);
-    diffuseColor.rgb+=vec3(.38,.36,.31)*rings;
+    // Fold the pool into one sector per landing stream.
+    float upper=step(.7,vBasin.y);
+    float sector=6.2831853/mix(7.,8.,upper);
+    float angle=atan(vBasin.x,vBasin.z)-upper*.25;
+    float delta=mod(angle+.5*sector,sector)-.5*sector;
+    float radius=length(vBasin.xz);
+    float d=length(radius*vec2(sin(delta),cos(delta))-vec2(0.,mix(.876,.336,upper)));
+    float ring=sin(d*mix(62.,105.,upper)-uSeconds*5.8);
+    diffuseColor.rgb+=vec3(.23,.29,.3)*smoothstep(.5,1.,ring)*exp(-6.*d);
   `
 }
 
