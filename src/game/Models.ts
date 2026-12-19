@@ -182,11 +182,21 @@ function lanternGlow(slots:Slot[]){
   return glow
 }
 
-export async function loadModels(slots:Slot[]) {
+export const props=['town_hall','cottage','bakery','fountain'] as const
+const compactUrls=import.meta.glob<string>('../../assets/blender_lab/han_glb/props-compact/*.glb',
+  {query:'?url',import:'default',eager:true})
+
+export async function loadModels(slots:Slot[],mode:'original'|'compact'|'alternate'='compact') {
   const loader=new GLTFLoader()
   const loaded=new Map<Model,T.Object3D>()
-  await Promise.all(names.map(async name=>{
-    const url=modelUrl(name)
+  if(mode!=='original'){
+    const {MeshoptDecoder}=await import('three/addons/libs/meshopt_decoder.module.js')
+    loader.setMeshoptDecoder(MeshoptDecoder)
+  }
+  const selected:readonly Model[]=mode==='alternate'?props:names
+  await Promise.all(selected.map(async name=>{
+    const compressed=mode!=='original'
+    const url=compressed?compactUrls['../../assets/blender_lab/han_glb/props-compact/'+modelFile(name)+'.glb']:modelUrl(name)
     if(!url) return
     try {
       const {scene}=await loader.loadAsync(url)

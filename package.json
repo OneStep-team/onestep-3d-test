@@ -6,6 +6,8 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
+    "compact:props": "node scripts/compact-glb.mjs --props",
+    "compact:water": "node scripts/compact-water.mjs",
     "test": "node scripts/check-layout.mjs"
   },
   "dependencies": {
@@ -15,6 +17,7 @@
   "devDependencies": {
     "@types/three": "^0.180.0",
     "@vitejs/plugin-vue": "^6.0.0",
+    "meshoptimizer": "0.22.0",
     "typescript": "~5.9.2",
     "vite": "^7.1.0",
     "vue-tsc": "^3.0.0"

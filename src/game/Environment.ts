@@ -226,8 +226,7 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   const hasRiver={value:false}
   const riverColor={value:null as T.Texture|null}
   const riverNormal={value:null as T.Texture|null}
-  let channel:T.Group|undefined
-  let shore:T.Group|undefined
+  const waterGroups=new Set<T.Group>()
   const hasSea={value:false}
   const seaColor={value:null as T.Texture|null}
   const seaNormal={value:null as T.Texture|null}
@@ -237,27 +236,47 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
     Object.assign(shader.uniforms,{hasCascade:imported,hasRiver,riverColor,riverNormal,hasSea,seaColor,seaNormal})
     shader.fragmentShader='uniform bool hasCascade;\n'+shader.fragmentShader
   }
-  let fountain: ReturnType<typeof hanWater> | undefined
-  function bind(models:Map<Model,T.Object3D>,cascades?:T.Group,stream?:T.Group,sea?:T.Group){
-    shore=sea
-    const waves=sea?.children[0]
-    if(waves instanceof T.Mesh){
-      seaColor.value=waves.material.map
-      seaNormal.value=waves.material.normalMap
+  const fountains:ReturnType<typeof hanWater>[]=[]
+  let showModels=true
+  function setModels(enabled:boolean){
+    showModels=enabled
+    hasSea.value=enabled && !!seaColor.value && !!seaNormal.value
+    hasRiver.value=enabled && !!riverColor.value && !!riverNormal.value
+    imported.value=enabled && !!cascade
+    if(cascade)cascade.visible=enabled
+  }
+
+  // Cache each version once, sharing the camera, scene, clock and water shader.
+  function prepareWater(cascades?:T.Group,stream?:T.Group,sea?:T.Group){
+    for(const group of [cascades,stream,sea])if(group)waterGroups.add(group)
+    const animation=cascades?hanWater(cascades):undefined
+    const waves=sea?.children[0],channel=stream?.children[0]
+    const ocean=waves instanceof T.Mesh?waves.material:null
+    const flow=channel instanceof T.Mesh?channel.material:null
+    return {
+      complete:!!(cascades && ocean?.map && ocean.normalMap && flow?.map && flow.normalMap),
+      activate(){
+        if(cascade)scene.remove(cascade)
+        cascade=cascades
+        falling=animation
+        if(cascade)scene.add(cascade)
+        falling?.update(time.value)
+        seaColor.value=ocean?.map??null
+        seaNormal.value=ocean?.normalMap??null
+        riverColor.value=flow?.map??null
+        riverNormal.value=flow?.normalMap??null
+        setModels(showModels)
+      },
     }
-    channel=stream
-    const waterMesh=stream?.children[0]
-    if(waterMesh instanceof T.Mesh){
-      riverColor.value=waterMesh.material.map
-      riverNormal.value=waterMesh.material.normalMap
-    }
-    if(cascades){
-      cascade=cascades
-      falling=hanWater(cascade)
-      scene.add(cascade)
-    }
+  }
+
+  function bind(models:Map<Model,T.Object3D>){
     const model=models.get('fountain')
-    if(model) fountain=hanWater(model)
+    if(model){
+      const animation=hanWater(model)
+      animation.update(time.value)
+      fountains.push(animation)
+    }
     models.forEach((root,name)=>root.traverse(o=>{
       if(!(o instanceof T.Mesh)||!(o.material instanceof T.MeshStandardMaterial))return
       if(name==='swing' && o.name.startsWith('Seat')){
@@ -275,7 +294,7 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
       time.value+=Math.min(.1,(now-last)/1000)
       last=now
       falling?.update(time.value)
-      fountain?.update(time.value)
+      for(const animation of fountains)animation.update(time.value)
       draw()
     }
     frame=requestAnimationFrame(tick)
@@ -287,20 +306,12 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   }
   document.addEventListener('visibilitychange',sync)
   return {
-    bind,
-    setModels(enabled:boolean){
-      hasSea.value=enabled && !!seaColor.value && !!seaNormal.value
-      hasRiver.value=enabled && !!riverColor.value && !!riverNormal.value
-      imported.value=enabled && !!cascade
-      if(cascade)cascade.visible=enabled
-    },
+    bind,prepareWater,setModels,
     setEnabled(value:boolean){enabled=value;sync()},
     dispose(){
       cancelAnimationFrame(frame)
       document.removeEventListener('visibilitychange',sync)
-      if(shore)disposeMesh(shore)
-      if(channel)disposeMesh(channel)
-      if(cascade){scene.remove(cascade);disposeMesh(cascade)}
+      for(const group of waterGroups){scene.remove(group);disposeMesh(group)}
       scene.remove(mist)
       mist.dispose()
       mist.geometry.dispose()
