@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { type Pose, playground } from './Terraces'
 
 export const models = {
-  fountain: { label:'분수', focus:[0,5,0], height:1.05, span:6.6 },
+  fountain: { label:'분수', focus:[0,5,0], height:1.16, span:6.6 },
   bridge: { label:'다리', focus:[8,5.5,-10], height:.6, span:7.5 },
   bench: { label:'벤치', focus:[-1.85,1.45,28], height:.6, span:4.5 },
   streetlamp: { label:'가로등', focus:[3.54,1.83,-48], height:1.35, span:5 },

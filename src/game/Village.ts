@@ -7,6 +7,7 @@ import { SIZE } from './Terrain'
 import { Collision, bridges, bridgeSize, bridgeScale, deck, local } from './Collision'
 import type { Finish } from './Surfaces'
 import type { Model, Slot } from './Models'
+export const fountainRadius=1.88
 const edge = SIZE/2
 const rad = T.MathUtils.degToRad
 const pathTint = 0xf1c994, sand = 0xffebbf, water = 0x73b7ea, wood = 0x965735, oak = 0xd6985b
@@ -273,8 +274,8 @@ export function createVillage() {
   finishes.set(parts[parts.length-1],'square')
   const fountainStart=parts.length
   slot('fountain',0,.0625,5)
-  collision.circle(0,5,1.8)
-  disc(cream,0,.235,5,1.8,.36)
+  collision.circle(0,5,fountainRadius)
+  disc(cream,0,.235,5,fountainRadius,.36)
   disc(water,0,.42,5,1.37,.045)
   disc(cream,0,.78,5,.41,.77,.24)
   disc(cream,0,1.18,5,.38,.25,.86)
