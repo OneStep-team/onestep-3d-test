@@ -8,11 +8,40 @@ const vite = await createServer({
   configFile:false, optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false,watch:null}, appType:'custom'
 })
 try {
-  const { createVillage,surface,lots } = await vite.ssrLoadModule('/src/game/Village.ts')
+  const { createVillage,surface,lots,fountainRadius } = await vite.ssrLoadModule('/src/game/Village.ts')
   const { spawn, bridges, bridgeSize, deck, radius } = await vite.ssrLoadModule('/src/game/Collision.ts')
   const { stairs,world,playground,terraceHeight } = await vite.ssrLoadModule('/src/game/Terraces.ts')
   const { SIZE } = await vite.ssrLoadModule('/src/game/Terrain.ts')
   const { collision,slots,fallback,surfaces }=createVillage()
+  // Check animation inputs directly in the GLB JSON, without decoding the images in Node.
+  const waterAssets={
+    fountain:['Water_basin','Water_bowl','Jet_water'],
+    waterfall:['Water_top','Water_mid','Water_low','Fall_front','Fall_back','Fall_splash'],
+    river:['Water_river'],
+    beach:['Water_sea'],
+  }
+  for(const [file,names] of Object.entries(waterAssets)){
+    const bytes=readFileSync('assets/blender_lab/han_glb/glb/'+file+'.glb')
+    const gltf=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)))
+    const parts=gltf.meshes.flatMap(mesh=>mesh.primitives)
+    for(const name of names){
+      const part=parts.find(p=>gltf.materials[p.material]?.name===name)
+      assert(part,file+' missing '+name)
+      const material=gltf.materials[part.material]
+      assert(part.attributes.TEXCOORD_0!=null && material.pbrMetallicRoughness?.baseColorTexture,name+' texture')
+      if(name.startsWith('Water_'))assert(material.normalTexture,name+' normal map')
+    }
+    if(file==='fountain'){
+      const stone=parts.find(p=>gltf.materials[p.material]?.name==='Han_stone')
+      const bounds=gltf.accessors[stone.attributes.POSITION]
+      assert(Math.abs(bounds.min[1])<.01,'fountain ground contact')
+      for(const axis of [0,2]){
+        assert(Math.abs((bounds.max[axis]-bounds.min[axis])/2-fountainRadius)<.02,'fountain collider size')
+        assert(Math.abs(bounds.min[axis]+bounds.max[axis])<.02,'fountain center')
+      }
+    }
+    console.log('PASS water GLB',file)
+  }
   const {position,current}=surfaces.get('river').geometry.attributes
   assert.equal(position.count,current.count)
   const types=new Set()
@@ -182,7 +211,7 @@ try {
   }
   const pos={x:0,z:9}
   collision.move(pos,0,-10)
-  const fountainStop=5+1.8+radius
+  const fountainStop=5+fountainRadius+radius
   check(pos.z>=fountainStop-1e-6 && pos.z<=fountainStop+.06,'fountain rim stops movement')
   for(let i=0;i<48;i++){
     const a=i*Math.PI/24

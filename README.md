@@ -1,6 +1,6 @@
 # 한걸음 · 3D 마을 실험실
 
-52 × 52m 마을을 걸으며 건물, 길, 식생의 간격과 캐릭터 시점을 확인하는 Vue 3 + Three.js 프로젝트입니다. **STEP 12까지 완료**했습니다. 다음 작업은 개별 GLB를 다듬고 마을에서 배치와 충돌을 다시 확인하는 일입니다.
+52 × 52m 마을을 걸으며 건물, 길, 식생의 간격과 캐릭터 시점을 확인하는 Vue 3 + Three.js 프로젝트입니다. **STEP 13**에서는 분수, 폭포, 강, 해변 GLB에 물 애니메이션을 연결했습니다.
 
 ![STEP 12 이후 마을 전경과 조작 메뉴](docs/screenshots/team-overview.png)
 
@@ -50,16 +50,24 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 | 건물 크기와 입구 | [주택](http://localhost:5174/?model=cottage) · [빵집](http://localhost:5174/?model=bakery) · [마을회관](http://localhost:5174/?model=town_hall) |
 | 환경 애니메이션 | [폭포](http://localhost:5174/?model=waterfall) · [두 갈래 물길](http://localhost:5174/?model=outlet) · [해변](http://localhost:5174/?model=beach) |
 
+### 새 물 모델 네 가지 확인하기
+
+[분수](http://localhost:5174/viewer.html?model=fountain) · [폭포](http://localhost:5174/viewer.html?model=waterfall) · [강](http://localhost:5174/viewer.html?model=river) · [해변](http://localhost:5174/viewer.html?model=beach)
+
+네 모델 중 하나를 열면 위쪽에 전환 버튼이 나타납니다. **Ⅱ 멈춤**으로 물을 정지하고 **▶ 재생**으로 다시 움직입니다. 동작 줄이기 설정이 켜져 있으면 재생 버튼을 눌러 시작하세요.
+
+분수는 마을 광장에도 배치했습니다. 폭포·강·해변은 나무와 바위, 지형이 포함된 독립 타일입니다. 마을의 **가까이 보기**에서 폭포·두 갈래 물길·해변을 선택하고 **단독 보기**를 누르면 각각 해당 타일이 열립니다. 마을 지형은 기존 길과 충돌 경계에 맞춰 코드로 생성합니다.
+
 ### 분수로 연습하기
 
 1. 마을에서 **GLB 24/24**가 뜨면 **가까이 보기 → 분수**를 선택합니다. 숫자는 마을에 연결한 모델 종류입니다. 주황색 캡슐은 시점과 통로 폭을 확인하는 임시 캐릭터입니다.
 2. **단독 보기**를 누릅니다. 위 목록에서 [GLB 폴더](assets/blender_lab/han_glb/glb)의 **97개 파일**을 선택할 수 있습니다. **정면 · 측면 · 기본 시점**으로 모양을 확인하고 화면의 가로 × 높이 × 깊이(m)를 기록합니다. 화면에 맞춰 자동으로 확대하므로 크기는 표시된 숫자로 비교합니다.
-3. **마을에서 보기**로 같은 모델의 실제 위치를 확인합니다. **그 외 GLB**는 아직 마을에 연결되지 않아 **마을 전경**으로 돌아갑니다. 마을에서만 물과 바람 애니메이션을 적용합니다.
+3. **마을에서 보기**로 같은 모델의 실제 위치를 확인합니다. **그 외 GLB**는 아직 마을에 연결되지 않아 **마을 전경**으로 돌아갑니다. 바람 애니메이션은 마을에서 확인하세요.
 4. **GLB 24/24**를 누르면 기본 도형인 **블록아웃**으로 바뀝니다. 다시 누르면 복원됩니다. **Ⅱ / ▶**는 환경만 멈추거나 재생합니다. 기기의 동작 줄이기가 켜져 있으면 처음에는 정지 상태입니다.
 
 | 파일 한 개를 볼 때 | 마을에서 비교할 때 |
 | --- | --- |
-| ![단독 뷰어에서 분수 크기와 형태 확인](docs/screenshots/team-single.png) | ![광장 안의 분수와 벤치 사이 간격 확인](docs/screenshots/team-fountain.png) |
+| ![단독 뷰어에서 분수 크기와 형태 확인](docs/screenshots/water-assets/fountain.png) | ![광장 안의 분수와 벤치 사이 간격 확인](docs/screenshots/water-assets/plaza.png) |
 
 ### 걸어 보고 간격 재기
 
@@ -77,7 +85,7 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 
 **수정을 요청하는 팀원**은 파일명과 원하는 변화, 유지할 부분을 알려 주세요. 단독 보기와 마을 화면을 한 장씩 붙이면 위치와 크기를 확인하기 쉽습니다. 아래 문장을 복사해 바꿔 쓰세요.
 
-> `fountain.glb`의 석재 테두리를 조금 더 둥글고 밝은 베이지색으로 다듬어 주세요. 현재 크기 3.60 × 1.70 × 3.60m와 광장 중심 위치, 물줄기 움직임은 유지해 주세요. 적용 후 벤치 사이를 한 바퀴 걸을 수 있는지 확인하고 정면, 측면, 마을 배치 전후 사진을 PR에 올려 주세요.
+> `fountain.glb`의 석재 테두리를 조금 더 둥글고 밝은 베이지색으로 다듬어 주세요. 현재 크기 3.76 × 2.22 × 3.75m와 광장 중심 위치, 물줄기 움직임은 유지해 주세요. 적용 후 벤치 사이를 한 바퀴 걸을 수 있는지 확인하고 정면, 측면, 마을 배치 전후 사진을 PR에 올려 주세요.
 
 ### 직접 교체하는 사람을 위한 순서
 
@@ -99,7 +107,7 @@ Windows PowerShell에서 스크립트 실행 오류가 나면 `npm` 대신 `npm.
 | 새 모델, 파일명, 가까이 보기 | [Models.ts](src/game/Models.ts)의 모델 목록, GLB 경로 목록, `focus`·`height`·`span`. 반복 모델은 단색 재질을 묶으므로 텍스처나 투명 재질을 추가했다면 로딩 경고도 확인합니다. |
 | 위치, 회전, 스케일, 대체 도형 | [Village.ts](src/game/Village.ts)의 `lots`, `place`, `slot`, `mark`와 충돌 도형. 놀이터와 단차는 [Terraces.ts](src/game/Terraces.ts)에서 맞춥니다. |
 | 통로 폭과 지면 높이 | [Collision.ts](src/game/Collision.ts)의 `bridgeSize`, `deck` 및 [배치 검사](scripts/check-layout.mjs)의 개수와 접근 좌표. 다리 3곳은 같은 GLB를 사용합니다. |
-| 분수·그네·식생의 움직임 | [Environment.ts](src/game/Environment.ts). 분수의 `Jets` 메시와 `fountain_55BBD0` 재질, 그네의 `Seat` 메시와 회전축 높이 2.23m가 바뀌면 연결 코드도 수정합니다. |
+| 분수·그네·식생의 움직임 | [Environment.ts](src/game/Environment.ts). [Water.ts](src/game/Water.ts)는 `Water_` 수면에 색상·노멀 맵을 사용하고 `Fall_`·`Jet_` 재질의 무늬를 이동합니다. 그네의 `Seat` 메시와 회전축 높이 2.23m가 바뀌면 연결 코드도 수정합니다. |
 | 그림자와 바닥 질감 | [Daylight.ts](src/game/Daylight.ts)의 `footprints`와 [Surfaces.ts](src/game/Surfaces.ts). 마을의 고정 그림자는 모델 전환 때 갱신됩니다. |
 | 꽃과 지형 | 마을의 `flowers_01`은 `flowers_01_natural.glb`를 사용합니다. `flowers_07`, `flowers_15`는 마을에서만 받침을 숨기고 4cm 내립니다. 강, 해변, 폭포는 마을 코드로 구성해 동명 GLB를 교체해도 지형은 그대로입니다. |
 

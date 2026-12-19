@@ -1,3 +1,4 @@
+import { hanWater } from './game/Water'
 import * as T from 'three'
 import { daylight,softenColors } from './game/Daylight'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -36,8 +37,45 @@ controls.minDistance=1.12
 controls.maxDistance=18
 const render=()=>renderer.render(scene,camera)
 controls.addEventListener('change',render)
-function view(x=.53,y=.32,z=1){
-  const distance=1.12/Math.sin(Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect)))
+const waterBar=document.querySelector<HTMLElement>('#water')!
+const motion=button('motion')
+const views:Record<string,[number,number,number,number]>={
+  fountain:[.13,.54,1,.81], waterfall:[.78,.8,1,1.02],
+  river:[.85,.8,1,1.04], beach:[.83,.78,1,1.04]
+}
+let water:ReturnType<typeof hanWater>|undefined
+let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches
+let frame=0, last=0, seconds=0
+function tick(now:number){
+  if(!water)return
+  if(now-last>=32){
+    seconds+=Math.min(.1,(now-last)/1000)
+    last=now
+    water.update(seconds)
+    render()
+  }
+  frame=requestAnimationFrame(tick)
+}
+function sync(){
+  cancelAnimationFrame(frame)
+  motion.textContent=playing?'Ⅱ 멈춤':'▶ 재생'
+  motion.disabled=!water
+  last=performance.now()
+  if(water && playing && !document.hidden)frame=requestAnimationFrame(tick)
+}
+motion.onclick=()=>{playing=!playing;sync()}
+document.addEventListener('visibilitychange',sync)
+const shortcuts=waterBar.querySelectorAll<HTMLButtonElement>('button[value]')
+for(const tab of shortcuts){
+  tab.disabled=!urls.has(tab.value)
+  tab.onclick=()=>{select.value=tab.value;view();show()}
+}
+function view(...direction:[]|[number,number,number]){
+  const config=views[select.value]
+  const [x,y,z,fit]=direction.length?[...direction,1.12]:config??[.53,.32,1,1.12]
+  camera.fov=config?22:34
+  camera.updateProjectionMatrix()
+  const distance=fit/Math.sin(Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect)))
   camera.position.set(x,y,z).setLength(distance)
   controls.update()
   render()
@@ -66,6 +104,11 @@ function dispose(root:T.Group){
 async function show(){
   const id=++serial
   const name=select.value
+  water=undefined
+  seconds=0
+  waterBar.hidden=!views[name]
+  for(const tab of shortcuts)tab.setAttribute('aria-pressed',String(tab.value===name))
+  sync()
   const file=name+'.glb'
   const model=placed.get(name)
   village.textContent=model?'마을에서 보기':'마을 전경'
@@ -85,12 +128,14 @@ async function show(){
       throw new Error('Empty model: '+file)
     }
     const group=new T.Group()
+    if(views[name])water=hanWater(gltf.scene)
     softenColors(gltf.scene)
     group.add(gltf.scene)
     group.scale.setScalar(1/sphere.radius)
     group.position.copy(sphere.center).multiplyScalar(-1/sphere.radius)
     scene.add(group)
     current=group
+    sync()
     const dims=bounds.getSize(new T.Vector3()).toArray().map(v=>v.toFixed(2))
     status.textContent=file+' · '+dims.join(' × ')+' m'
     render()

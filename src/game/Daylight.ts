@@ -64,7 +64,7 @@ export function softenColors(root:T.Object3D){
 const footprints:Partial<Record<Model,[number,number,number]>>={
   apple_tree:[1.3,1.15,.65],orange_tree:[1.05,.95,.65],pine:[.98,.91,.56],palm:[.93,.82,.52],
   cottage:[3.55,2.95,.91],bakery:[3.75,2.88,.91],town_hall:[4.48,3.1,.93],
-  bench:[1.48,.73,.62],streetlamp:[.49,.46,.66],fountain:[2.54,2.54,.92],
+  bench:[1.48,.73,.62],streetlamp:[.49,.46,.66],fountain:[2.65,2.65,.92],
   bus_stop:[2.23,1.5,.64],fence:[1.43,.39,.52],swing:[2.34,1.34,.24],
   slide:[.92,2.76,.45],rock_03:[1.5,1.02,.73],rock_12:[.87,.69,.65],
   foliage_06:[.72,.69,.54],foliage_08:[.72,.69,.54],foliage_12:[.55,.5,.55],

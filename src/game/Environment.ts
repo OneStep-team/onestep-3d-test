@@ -1,3 +1,4 @@
+import { hanWater } from './Water'
 import * as T from 'three'
 import type { Model } from './Models'
 import { falls, reach, rise, world } from './Terraces'
@@ -100,28 +101,6 @@ const swing:Effect={vertex:`
   transformed.yz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*arm+vec2(2.23,0.);
 `}
 
-const jets:Effect={
-  declarations:'varying float vJet;',
-  vertex:`
-    float r=length(position.xz);
-    float pulse=sin(uSeconds*3.1+position.x*2.);
-    transformed.y+=smoothstep(1.06,1.62,position.y)*.086*pulse;
-    vJet=r*53.-uSeconds*10.+position.y*2.;
-  `,
-  fragment:'diffuseColor.rgb+=vec3(.32)*smoothstep(.38,1.,sin(vJet));'
-}
-const basin:Effect={
-  declarations:'varying vec3 vBasin;',
-  vertex:'vBasin=position;',
-  fragment:`
-    float r=length(vBasin.xz);
-    float impact=mix(.84,.34,step(.7,vBasin.y));
-    float d=abs(r-impact);
-    float rings=smoothstep(.68,1.,sin(36.*d-uSeconds*5.8))*exp(-3.8*d);
-    diffuseColor.rgb+=vec3(.38,.36,.31)*rings;
-  `
-}
-
 // A single draw call for ballistic spray at all four landings.
 function spray(time:Time){
   const count=4*32
@@ -157,15 +136,15 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
   attach(river,time,'water',water)
   const mist=spray(time)
   scene.add(mist)
+  let fountain: ReturnType<typeof hanWater> | undefined
   function bind(models:Map<Model,T.Object3D>){
+    const model=models.get('fountain')
+    if(model) fountain=hanWater(model)
     models.forEach((root,name)=>root.traverse(o=>{
       if(!(o instanceof T.Mesh)||!(o.material instanceof T.MeshStandardMaterial))return
       if(name==='swing' && o.name.startsWith('Seat')){
         o.geometry.computeBoundingBox()
         if(o.geometry.boundingBox!.min.y<2.2)attach(o.material,time,'swing',swing)
-      }else if(name==='fountain'){
-        if(o.name.startsWith('Jets'))attach(o.material,time,'jets',jets)
-        if(o.material.name==='fountain_55BBD0')attach(o.material,time,'basin',basin)
       }else if(o instanceof T.InstancedMesh && /(_tree$|^pine$|^palm$|^flowers_|^foliage_)/.test(name)){
         attach(o.material,time,'wind-'+name,wind(name))
       }
@@ -177,6 +156,7 @@ export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, d
     if(now-last>=32){
       time.value+=Math.min(.1,(now-last)/1000)
       last=now
+      fountain?.update(time.value)
       draw()
     }
     frame=requestAnimationFrame(tick)
