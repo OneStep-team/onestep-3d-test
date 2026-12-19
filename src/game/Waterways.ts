@@ -1,15 +1,16 @@
+import { originals } from './OriginalAssets'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { waterLevel } from './Shore'
 import { falls, rise, reach } from './Terraces'
-const files=import.meta.glob<string>('../../assets/blender_lab/han_glb/{glb,water-compact}/{waterfall,river,beach}.glb',
+const files=import.meta.glob<string>('../../assets/blender_lab/han_glb/water-compact/{waterfall,river,beach}.glb',
   {query:'?url',import:'default',eager:true})
 
 // Decode only the water primitives. Each source tile also contains its own
 // terrain, vegetation and cut faces that would overlap the village.
 async function waterParts(name:string, accept:RegExp,compact:boolean) {
   const folder=compact?'water-compact':'glb'
-  const url=files['../../assets/blender_lab/han_glb/'+folder+'/'+name+'.glb']
+  const url=(compact?files:originals)['../../assets/blender_lab/han_glb/'+folder+'/'+name+'.glb']
   if(!url)return
   const loader=new GLTFLoader()
   loader.register(parser=>({
