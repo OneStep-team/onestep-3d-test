@@ -157,6 +157,13 @@ export function createWalk(canvas: HTMLCanvasElement, stick: HTMLElement, draw: 
   document.addEventListener('visibilitychange', stop, options)
   return {
     camera, player, reset, sightDistance,
+    resize(width: number, height: number) {
+      const aspect = width / height
+      // Keep the horizon and the path ahead visible without changing orbit distance.
+      const wide = THREE.MathUtils.smoothstep(aspect, 1, 1.8)
+      camera.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(1 / aspect)), 49, 55)
+      camera.setViewOffset(width, height, 0, -height * (.095 * wide), width, height)
+    },
     enable(value: boolean) {
       active = value
       player.visible = true
