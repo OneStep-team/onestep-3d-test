@@ -274,4 +274,10 @@ button[aria-pressed=true] { color: white; background: #567c39 }
   section { padding: 8px 12px }
   .walking footer { left: max(2%, env(safe-area-inset-left)); transform: none }
 }
+@media (orientation: landscape) and (min-width: 740px) and (pointer: coarse) {
+  .walking footer { top: auto; bottom: max(14px, env(safe-area-inset-bottom)) }
+  .walking .models { top: calc(4% + 70px + env(safe-area-inset-top)) }
+  .walking .hint { display: none }
+  .walking .stick { bottom: max(8vh, calc(16px + env(safe-area-inset-bottom))) }
+}
 </style>
