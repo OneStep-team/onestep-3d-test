@@ -546,15 +546,30 @@ export function createVillage() {
     add(new T.BoxGeometry(.72,.09,1.05).rotateX(.79),0xffefd2,0,y+.76,-.52)
     mark('beach_lounger',start)
   })
-  // Low planting and a picket fence frame the upper overlook.
-  place([5.9,-11.9,14],()=>{
-    const start=parts.length
-    for(const x of [-1.1,1.1]) slot('fence',x,upper,0,0,1,1.1)
-    collision.box(0,0,4.45,.16)
-    box(oak,0,upper+.42,0,4.45,.16,.12)
-    for(let i=-5;i<=5;i++) box(oak,i*.42,upper+.39,0,.23,.8,.16,0,0,.06)
-    mark('fence',start)
-  })
+  // Each bend is a post. Follow the terrace edge and leave the stairhead open.
+  function fenceRun(points:Point[],y:number,railsOnly=false){
+    for(let i=1;i<points.length;i++){
+      const [x,z]=points[i-1], [u,v]=points[i]
+      const length=Math.hypot(u-x,v-z)
+      const yaw=Math.atan2(z-v,u-x)
+      const height=railsOnly?.84:.8
+      place([(x+u)/2,(z+v)/2,T.MathUtils.radToDeg(yaw)],()=>{
+        const start=parts.length
+        slot('fence',0,y,0,0,height,length/2)
+        if(railsOnly)slots[slots.length-1].railsOnly=true
+        collision.box(0,0,length+.12,.16)
+        for(const h of [.2,.68])box(oak,0,y+h*height,0,length,.08,.07)
+        for(const sign of [-1,1])box(wood,sign*length/2,y+height/2,0,.13,height,.13)
+        if(!railsOnly)for(let j=-3;j<=3;j++)
+          box(oak,j*length/8,y+height*.5,.05,.12,height*.84,.06,0,0,.025)
+        mark('fence',start)
+      })
+    }
+  }
+  fenceRun([[3.55,-15.3],[3.22,-13.48],[3.69,-11.72],[5.4,-10.94],[6.87,-11.37],[7.96,-12.36]],upper)
+  fenceRun([[12.27,-11.96],[14.1,-11.28],[16,-11.18]],upper)
+  // The playground uses open rails on the outside of the slide, with room to enter from the path.
+  fenceRun([[-11.8,-4.17],[-10.12,-3.84],[-9.21,-2.91],[-9.29,-1.5]],0,true)
   const hedges:Pose[] = [[-5.5,1.9,-55],[2.8,9.6,33],[12.3,12.1,65],[-1.9,18.15,18],
     [12.6,8.6,41],[16,10,-18],[5.4,-7.57,10],[-21.9,-8.6,2],[-8,7,42],[10.6,-6.2,-32],[-21,-5.1,15],[2.6,-10,25],[13,-8.7,-10],[21,-12,35],[12,-21,22],[-21,4,-22],[5,19,55],[19,14,17]]
   hedges.push([18.5,-8.7,-5],[23.5,-7.2,-15],[-15.65,-7.38,7],[-23.25,-1.05,12],

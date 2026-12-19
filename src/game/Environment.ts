@@ -6,6 +6,7 @@ import { coast, falls, reach, rise, world } from './Terraces'
 import type { Pose } from './Terraces'
 
 export const scenery={
+  playground:{label:'놀이터 전경',focus:[-13,-.8,-18],height:.6,span:10},
   waterfall:{label:'폭포',focus:[-1.2,-15.9,-12],height:4.35,span:13.7},
   river:{label:'강',focus:[4,0,4],height:.55,span:12},
   outlet:{label:'두 갈래 물길',focus:[-6.35,-9.35,-7],height:.7,span:12},

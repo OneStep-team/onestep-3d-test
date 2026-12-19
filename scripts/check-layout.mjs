@@ -127,7 +127,7 @@ try {
     assert.equal(surface(x,z),terraceHeight(x,z))
   }
   const counts={wood_stairs:2,rock_08:22,rock_10:8,pot_marigold:1,pot_primrose:1,pot_violet:1,
-    flowers_02:10,flowers_04:10,flowers_05:10,flowers_08:10,cafe_set:2,pot_pink:1,pot_daisy:1,sandbox:1,seesaw:1,bus_stop:1,palm:3,beach_lounger:1,pine:11,fence:2,flowers_01:12,
+    flowers_02:10,flowers_04:10,flowers_05:10,flowers_08:10,cafe_set:2,pot_pink:1,pot_daisy:1,sandbox:1,seesaw:1,bus_stop:1,palm:3,beach_lounger:1,pine:11,fence:10,flowers_01:12,
     foliage_06:52,foliage_08:13,foliage_12:13,foliage_17:40,
     flowers_07:14,flowers_15:14,rock_03:6,rock_12:6,
     fountain:1,bridge:3,bench:5,streetlamp:4,swing:1,slide:1,
@@ -174,9 +174,10 @@ try {
           assert(!hit||hit.point.y<y,name+' overlaps path or water at '+[x,z])
         }
       }
-      if(name==='fence') for(const sign of [-1,1]) {
+      if(name==='fence') for(const sign of [-1,-.5,0,.5,1]) {
         const u=x+sign*matrix.elements[0], v=z+sign*matrix.elements[2]
-        assert(Math.abs(y-surface(u,v))<.15,'fence endpoint at '+[u,v])
+        assert(Math.abs(y-surface(u,v))<.02,'fence ground contact at '+[u,v])
+        assert(collision.blocked(u,v),'fence collision at '+[u,v])
       }
       if(!soft) assert(collision.blocked(x,z),name+' collider at '+[x,z])
     }
@@ -215,6 +216,7 @@ try {
     if(!ok) failures.push(name)
   }
   const targets={
+    playgroundGate:[-9.5,0], stairGate:world(stairs,0,-4.35),
     plaza:[0,8], home:world(lots.cottage,.74,2.72), playground:[-12.7,.35],
     swing:world(playground.swing,0,1.65), slide:world(playground.slide,-2.35,0),
     sandpit:world(playground.sandpit,0,-1.68), seesaw:world(playground.seesaw,0,-.95),

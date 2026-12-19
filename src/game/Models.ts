@@ -31,7 +31,7 @@ export const models = {
   apple_tree: { label:'사과나무', focus:[-15.4,17.8,-50], height:1.95, span:5.2 },
   orange_tree: { label:'오렌지나무', focus:[13.9,16.6,0], height:1.95, span:5.2 },
   bus_stop: { label:'정류장', focus:[17,-14.65,-9], height:4.5, span:7 },
-  fence: { label:'울타리', focus:[5.9,-11.9,14], height:3.6, span:6 },
+  fence: { label:'울타리', focus:[9.4,-13.1,-24], height:3.7, span:11.6 },
   pine: { label:'소나무', focus:[21,13,0], height:2, span:7 },
   beach_lounger:{label:'해변 선베드',focus:[-13.4,-17.65,-132],height:-.14,span:3.3},
   palm: { label:'야자수', focus:[-18,-15.3,150], height:.88, span:7 },
@@ -47,7 +47,7 @@ export const models = {
 } satisfies Record<string,{label:string;focus:Pose;height:number;span:number}>
 
 export type Model = keyof typeof models
-export type Slot = {name:Model; matrix:T.Matrix4}
+export type Slot = {name:Model; matrix:T.Matrix4; railsOnly?:boolean}
 export const names = Object.keys(models) as Model[]
 
 // Checkouts without local GLBs still run.
@@ -111,7 +111,7 @@ function clearTerrace(root:T.Group){
 // Bake solid colors per vertex, retaining separate glossy and matte batches.
 export function batch(root:T.Group, name:Model, slots:Slot[]) {
   root.updateMatrixWorld(true)
-  const groups=new Map<string,{parts:T.BufferGeometry[],source:T.MeshStandardMaterial}>()
+  const groups=new Map<string,{parts:T.BufferGeometry[],source:T.MeshStandardMaterial;picket:boolean}>()
   const flowerBed=name.startsWith('flowers_')&&name!=='flowers_01'
   root.traverse(o=>{
     if(!(o instanceof T.Mesh)) return
@@ -120,8 +120,9 @@ export function batch(root:T.Group, name:Model, slots:Slot[]) {
     if(!(m instanceof T.MeshStandardMaterial) || m.map || m.transparent || m.vertexColors)
       throw new Error('Unsupported material in '+name)
     const glass=m.name==='streetlamp_FFE49B'
-    const key=[glass,m.roughness,m.metalness,m.side].join('/')
-    if(!groups.has(key)) groups.set(key,{parts:[],source:m})
+    const picket=name==='fence' && o.name.startsWith('Pickets')
+    const key=[picket,glass,m.roughness,m.metalness,m.side].join('/')
+    if(!groups.has(key)) groups.set(key,{parts:[],source:m,picket})
     const g=o.geometry.clone().applyMatrix4(o.matrixWorld)
     if(flowerBed) g.translate(0,-.04,0)
     const colors=new Float32Array(g.attributes.position.count*3)
@@ -132,7 +133,7 @@ export function batch(root:T.Group, name:Model, slots:Slot[]) {
   if(!groups.size) throw new Error('Empty model: '+name)
   const group=new T.Group()
   group.name=name
-  for(const {source,parts} of groups.values()){
+  for(const {source,parts,picket} of groups.values()){
     const material=source.clone()
     if(source.name==='streetlamp_FFE49B'){
       material.emissive.setHex(0xffa31c)
@@ -142,8 +143,9 @@ export function batch(root:T.Group, name:Model, slots:Slot[]) {
     if(name.startsWith('rock_')) material.flatShading=true
     material.vertexColors=true
     material.color.set(0xffffff)
-    const mesh=new T.InstancedMesh(mergeGeometries(parts),material,slots.length)
-    slots.forEach(({matrix},i)=>mesh.setMatrixAt(i,matrix))
+    const placements=picket?slots.filter(s=>!s.railsOnly):slots
+    const mesh=new T.InstancedMesh(mergeGeometries(parts),material,placements.length)
+    placements.forEach(({matrix},i)=>mesh.setMatrixAt(i,matrix))
     mesh.castShadow=mesh.receiveShadow=true
     mesh.computeBoundingBox()
     group.add(mesh)
