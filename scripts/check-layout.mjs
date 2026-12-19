@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { Raycaster,Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createServer } from 'vite'
@@ -8,9 +8,10 @@ const vite = await createServer({
   configFile:false, optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false,watch:null}, appType:'custom'
 })
 try {
+  const { beachHeight,riverBed,waterLevel }=await vite.ssrLoadModule('/src/game/Shore.ts')
   const { createVillage,surface,lots,fountainRadius } = await vite.ssrLoadModule('/src/game/Village.ts')
   const { spawn, bridges, bridgeSize, deck, radius } = await vite.ssrLoadModule('/src/game/Collision.ts')
-  const { stairs,world,playground,terraceHeight } = await vite.ssrLoadModule('/src/game/Terraces.ts')
+  const { stairs,rise,world,playground,terraceHeight } = await vite.ssrLoadModule('/src/game/Terraces.ts')
   const { SIZE } = await vite.ssrLoadModule('/src/game/Terrain.ts')
   const { collision,slots,fallback,surfaces }=createVillage()
   // Check animation inputs directly in the GLB JSON, without decoding the images in Node.
@@ -47,6 +48,16 @@ try {
   assert.equal(channel.count,position.count)
   assert(channel.array.every(Number.isFinite),'finite channel coordinates')
   assert(channel.array.some((d,i)=>i%2===1 && d>30),'continuous main river distance')
+  // Each flat reach between drops needs both banks and a continuous downstream coordinate.
+  for(let level=1;level<=4;level++){
+    const banks=new Set(),distances=new Set()
+    for(let i=0;i<position.count;i++){
+      if(current.getZ(i)!==0||Math.abs(position.getY(i)-level*rise-.0495)>.001)continue
+      banks.add(Math.round(channel.getX(i)*100))
+      distances.add(channel.getY(i))
+    }
+    assert(banks.has(0)&&banks.has(100)&&distances.size>=2,'waterfall pool '+level)
+  }
   const types=new Set()
   let toInlet=false, toVillage=false
   for(let i=0;i<current.count;i++){
@@ -64,33 +75,59 @@ try {
   for(const [x,z] of [[-11.55,-13.1],[-11.7,-15.5],[-12.5,-16.3]]){
     groundRay.ray.origin.set(x,1,z)
     assert.equal(groundRay.intersectObject(surfaces.get('river')).length,0,'dry beach at '+[x,z])
-    const hit=groundRay.intersectObject(surfaces.get('soil'))[0]
-    assert(hit && Math.abs(hit.point.y-.02)<.001,'sand height at '+[x,z])
+    assert(Math.abs(surface(x,z)-riverBed(x,z))<.001 && surface(x,z)<-.45,'sand height at '+[x,z])
     assert(!collision.blocked(x,z),'walkable sand at '+[x,z])
   }
+  assert(beachHeight(-13,-8)===0)
+  assert(Math.abs(beachHeight(-13,-14)-waterLevel)<.03)
+  assert(Math.abs(riverBed(8,5))>Math.abs(waterLevel))
+  const descent={x:-13.05,z:-8.1}
+  for(let i=0;i<60;i++){
+    const y=surface(descent.x,descent.z)
+    collision.move(descent,0,-.1)
+    const drop=y-surface(descent.x,descent.z)
+    assert(drop>=-1e-6 && drop<.04,'continuous sandy ramp')
+  }
+  assert(descent.z < -14 && surface(descent.x,descent.z)<-.6,'walk from lawn to sand')
   const crossing={x:-14,z:-13.1}
   collision.move(crossing,3.6,0)
   assert(Math.abs(crossing.x+10.4)<.01,'cross the former outlet')
-  // Check each actual board against the walking surface when local assets exist.
-  const bridgeFile='assets/blender_lab/han_glb/glb/bridge.glb'
-  if(existsSync(bridgeFile)){
-    const bytes=Uint8Array.from(readFileSync(bridgeFile))
+  // Skip embedded images in Node. Raycast the original indexed geometry.
+  for(const name of ['bridge','wood_stairs']){
+    const bytes=Uint8Array.from(readFileSync('assets/blender_lab/han_glb/glb/'+name+'.glb'))
+    const chunk=bytes.subarray(20,20+new DataView(bytes.buffer).getUint32(12,true))
+    const json=JSON.parse(new TextDecoder().decode(chunk))
+    delete json.images
+    delete json.textures
+    delete json.materials
+    for(const m of json.meshes)for(const p of m.primitives)delete p.material
+    chunk.fill(32)
+    chunk.set(new TextEncoder().encode(JSON.stringify(json)))
     const {scene}=await new GLTFLoader().parseAsync(bytes.buffer,'')
     const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0))
-    for(const {matrix} of slots.filter(s=>s.name==='bridge')){
+    for(const {matrix} of slots.filter(s=>s.name===name)){
       scene.matrixAutoUpdate=false
       scene.matrix.copy(matrix)
       scene.updateMatrixWorld(true)
-      for(let i=0;i<20;i++){
-        ray.ray.origin.set(0,2,(i-9.5)*.2).applyMatrix4(matrix)
+      for(let i=0;i<(name==='bridge'?15:10);i++){
+        if(name==='bridge')ray.ray.origin.set((i-7)*.168,2,0)
+        else ray.ray.origin.set(0,2,-.083-i*.1935)
+        ray.ray.origin.applyMatrix4(matrix)
         const [hit]=ray.intersectObject(scene,true)
-        assert(hit,'missing bridge board '+i)
-        assert(Math.abs(hit.point.y-surface(hit.point.x,hit.point.z))<.02,'deck mismatch '+i)
+        assert(hit,'missing '+name+' board '+i)
+        const delta=hit.point.y-surface(hit.point.x,hit.point.z)
+        assert(Math.abs(delta)<.02,name+' mismatch '+i+' '+delta)
       }
     }
-    console.log('PASS GLB bridge boards')
+    console.log('PASS GLB boards',name)
   }
-  const counts={bus_stop:1,palm:4,pine:11,fence:2,flowers_01:12,
+  for(let i=-18;i<=18;i++){
+    const [x,z]=world(stairs,i/10,-.25)
+    assert(!collision.blocked(x,z),'cross landing '+i)
+    assert.equal(surface(x,z),terraceHeight(x,z))
+  }
+  const counts={wood_stairs:2,rock_08:22,rock_10:8,pot_marigold:1,pot_primrose:1,pot_violet:1,
+    flowers_02:10,flowers_04:10,flowers_05:10,flowers_08:10,cafe_set:2,pot_pink:1,pot_daisy:1,sandbox:1,seesaw:1,bus_stop:1,palm:3,beach_lounger:1,pine:11,fence:2,flowers_01:12,
     foliage_06:52,foliage_08:13,foliage_12:13,foliage_17:40,
     flowers_07:14,flowers_15:14,rock_03:6,rock_12:6,
     fountain:1,bridge:3,bench:5,streetlamp:4,swing:1,slide:1,
@@ -106,6 +143,23 @@ try {
       if(name==='bridge'){
         assert(!collision.blocked(x,z),'open bridge center')
         assert(Math.abs(surface(x,z)-deck(0))<.01,'bridge crown')
+        continue
+      }
+      if(name==='beach_lounger'){
+        assert(matrix.elements[8]<-.35 && matrix.elements[10]<-.8,'lounger faces left towards the sea')
+        const palms=slots.filter(s=>s.name==='palm').map(s=>s.matrix.elements[12])
+        assert(Math.max(...palms)-x>=3,'horizontal clearance from eastern palm')
+        for(const side of [-.36,.36])for(const end of [-.855,.822]){
+          const foot=new Vector3(side,0,end).applyMatrix4(matrix)
+          assert(Math.abs(foot.y-beachHeight(foot.x,foot.z))<.025,'lounger rests on sand')
+        }
+      }
+      if(name==='wood_stairs'){
+        assert(!collision.blocked(x,z))
+        continue
+      }
+      if(name==='rock_08'||name==='rock_10'){
+        assert(collision.blocked(x,z),'waterfall rock '+[x,z])
         continue
       }
       assert(Math.abs(y-surface(x,z))<.15,name+' ground contact at '+[x,z])
@@ -163,7 +217,7 @@ try {
   const targets={
     plaza:[0,8], home:world(lots.cottage,.74,2.72), playground:[-12.7,.35],
     swing:world(playground.swing,0,1.65), slide:world(playground.slide,-2.35,0),
-    sandpit:world(playground.sandpit,0,-1.48), seesaw:world(playground.seesaw,0,-.95),
+    sandpit:world(playground.sandpit,0,-1.68), seesaw:world(playground.seesaw,0,-.95),
     beach:[-16,-13], sand:[-11.55,-13.1],bakery:world(lots.bakery,0,2.05),
     hall:world(lots.town_hall,0,2.68), bus:[17,-13.4],
   }

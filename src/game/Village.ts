@@ -1,8 +1,9 @@
+import { beachHeight,riverBed,waterLevel,river,inlet,sandDepth } from './Shore'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import { coast, type Point, type Pose, stairs, falls, rise, reach, terraces, terraceHeight, tread, world, playground } from './Terraces'
+import { coast, type Point, type Pose, stairs, flights, flightLength, falls, rise, reach, terraces, terraceHeight, tread, world, playground } from './Terraces'
 import { SIZE } from './Terrain'
 import { Collision, bridges, bridgeSize, bridgeScale, deck, local } from './Collision'
 import type { Finish } from './Surfaces'
@@ -21,7 +22,8 @@ export const lots:Record<'cottage'|'bakery'|'town_hall',Pose>={
 // Keep the player at deck, tread and terrace height during layout testing.
 export function surface(x: number, z: number) {
   const [side,run] = local(x,z,stairs)
-  if (Math.abs(side)<=1.45 && Math.abs(run)<=3.8) return tread(run)
+  const step=tread(run)
+  if(Math.abs(side)<=1.29 && step!==undefined) return step
   const hill=terraceHeight(x,z)
   if(x<0 && z>9){
     const [u,v]=local(x,z,lots.cottage)
@@ -42,7 +44,7 @@ export function surface(x: number, z: number) {
     if (Math.abs(along)<=bridgeSize.length/2 && Math.abs(across)<=bridgeSize.width/2) return deck(along)
   }
   if (Math.hypot(x,z-5) <= 5.15) return .0625
-  return 0
+  return beachHeight(x,z)
 }
 
 export function createVillage() {
@@ -112,12 +114,15 @@ export function createVillage() {
   function strip(points:Point[], width:number, color:number, height:number, roundEnd=false) {
     const path = new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,height,z)))
     const coords:number[] = []
-    const segments = points.length * 6
+    const segments = points.length * (color===pathTint ? 20 : 6)
     const count = segments + (roundEnd ? 12 : 0)
     const across=color===water ? [0,.055,.24,.76,.945,1] : color===pathTint ? [0,.08,.92,1] : [0,1]
     const n=across.length
     if(color===water || color===0x86d7db) {
-      collision.line(path.getPoints(segments).map(p=>[p.x,p.z]),width/2,'bank')
+      const line=path.getPoints(segments)
+      // Exclude the buried end so the sand remains walkable.
+      if(points===inlet)line.pop()
+      collision.line(line.map(p=>[p.x,p.z]),width/2,'bank')
     }
     const lengths=path.getLengths(segments)
     const tangents:T.Vector3[]=[]
@@ -138,7 +143,8 @@ export function createVillage() {
         const k=((f-.5)*width+wobble)*Math.cos(angle)
         const x = Math.abs(p.x) >= edge ? Math.sign(p.x)*edge : p.x+t.z*k
         const z = Math.abs(p.z)>=edge ? Math.sign(p.z)*edge : p.z-t.x*k
-        coords.push(T.MathUtils.clamp(x,-edge,edge),height,T.MathUtils.clamp(z,-edge,edge))
+        const y=color===pathTint ? height+riverBed(x,z)-.05*T.MathUtils.smoothstep(sandDepth(x,z),0,1.45) : height
+        coords.push(T.MathUtils.clamp(x,-edge,edge),y,T.MathUtils.clamp(z,-edge,edge))
       }
     }
     const g = new T.BufferGeometry()
@@ -183,12 +189,9 @@ export function createVillage() {
   strip([[.8,2],[3,-1.65],[5,-4.7]],2.35,pathTint,.014)
   strip([[3,4.7],[8,5.5],[12,5.7],[16,6.8],[21,7],[26,5]],2.5,pathTint,.015)
   strip([world(lots.bakery,0,1.86),world(lots.bakery,-.28,3.45),[12,3.8],[11.8,5.8]],1.65,pathTint,.016)
-  const river:Point[] = [[-4.5,-11.8],[-5,-11],[-5.5,-9.7],[-5,-7],[-3.5,-4.1],[.5,-2.85],[3,-1.65],[6.8,.9],[8,4],[8,7],[9.6,11],[10,16],[12,20],[14.8,24],[15,26]]
   collision.circle(-5.65,-9.65,1.78)
-  strip(river,3.95,0xe1ba8f,.022)
-  strip(river,3.35,water,.03)
-  // Carry water over the front cut of the terrain instead of ending on exposed soil.
-  box(water,15,-.71,edge+.012,3.35,1.49,.06)
+  strip(river,3.45,water,waterLevel)
+  box(water,15,-1.08,edge+.012,3.35,.84,.06)
   function slab(points:Point[],bottom:number,top:number,color:number) {
     const shape = new T.Shape(points.map(([x,z])=>new T.Vector2(x,-z)))
     const rim=palette.get(color)==='grass' ? .055 : 0
@@ -197,10 +200,6 @@ export function createVillage() {
     bottom+=rim
     add(solid.rotateX(-Math.PI/2),color,0,bottom,0)
   }
-  // Follow the beach around the west edge of the waterfall.
-  slab([[-26,-26],[-2,-26],[-8.4,-13],[-9.4,-11.55],[-10.7,-10.95],[-11.8,-10.9],
-    [-14,-10.2],[-17,-9.4],[-22,-10.7],[-26,-11]],0,.02,sand)
-
   // Fill the offshore side of the shore as well as its curved edge.
   for(let i=1;i<coast.length;i++){
     const [x,z]=coast[i-1], [u,v]=coast[i]
@@ -209,38 +208,32 @@ export function createVillage() {
       collision.box(x+(u-x)*k/12,-edge+depth/2,.37,depth)
     }
   }
-  slab([...coast,[-26,-26]],.02,.04,0x589fd7)
-  strip(coast,1.45,0x86d7db,.048)
-  strip(coast.map(([x,z])=>[x+.18,z+.52]),.27,0xfffcdf,.057)
-
-  // End the west arm at the grass line. The sand beyond stays walkable.
-  const inlet:Point[]=[river[2],[-7.6,-9.55],[-9.65,-10.05]]
-  strip(inlet,3.38,0xe1ba8f,.024,true)
-  strip(inlet,2.95,water,.033,true)
-  disc(water,-5.65,.023,-9.65,1.78,.029)
-
+  const seaLevel=waterLevel+.036
+  slab([...coast,[-26,-26]],seaLevel-.04,seaLevel,0x589fd7)
+  strip(coast,1.45,0x86d7db,seaLevel+.008)
+  strip(coast.map(([x,z])=>[x+.18,z+.52]),.27,0xfffcdf,seaLevel+.017)
+  strip(inlet,3.04,water,waterLevel+.002,true)
   for(const {level,outline} of terraces) {
     const h=level*rise
-    slab(outline,h-rise-.01,h-.25,level%2 ? 0xe4ab80 : 0xeab98f)
+    slab(outline,h-rise-(level===1?1:.01),h-.25,level%2 ? 0xe4ab80 : 0xeab98f)
     slab(outline,h-.25,h-.14,0xc88b5c)
     slab(outline,h-.14,h,level%2 ? 0xb1d671 : 0xa4ce70)
   }
   const upper=2*rise
   strip([[7.5,-13.55],[11,-13.35],[16,-12.6],[20,-12.6],[26,-11]],1.85,0xafadaa,upper+.02)
   place(stairs,()=>{
-    for(let flight=0;flight<2;flight++){
-      const start=3.8-4.4*flight
-      for(let i=0;i<8;i++) {
-        const run=start-.2-i*.4,h=tread(run)
-        box(oak,0,h/2,run,2.9,h,.404)
-        box(0xf0bd80,0,h-.035,run+.16,2.92,.07,.095)
-        if(i===0||i===4||i===7) for(const x of [-1.38,1.38])
-          box(wood,x,h+.3,run,.14,.68,.14)
+    for(const {top,base} of flights){
+      const start=parts.length
+      const depth=flightLength/1.947
+      slot('wood_stairs',0,base,top+1.933*depth,0,rise/1.126,2,depth)
+      for(let i=0;i<10;i++){
+        const run=top+(i+.5)*flightLength/10
+        const h=tread(run)!-base
+        box(oak,0,base+h/2,run,2.8,h,flightLength/10)
+        if(i%3===0)for(const x of [-1.29,1.29])box(wood,x,base+h+.35,run,.15,.75,.15)
       }
-      for(const x of [-1.38,1.38])
-        add(new T.BoxGeometry(.13,.12,3.59).rotateX(.464),wood,x,flight*rise+1.52,start-1.6)
+      mark('wood_stairs',start)
     }
-    box(oak,0,rise-.04,0,2.9,.1,1.23)
   })
 
   // A single headwater flows into the first cascade.
@@ -256,24 +249,38 @@ export function createVillage() {
       const h=(i+1)*rise, z=-i*reach
       const length=i===3 ? 1.42 : reach
       box(water,0,h+.022,z-length/2,3.15,.055,length+.12)
-      box(0x87cce8,0,h-rise/2,z+.055,3.14,rise+.08,.18)
+      // Map the entire pool from bank to bank before rotating it into the village.
+      const pool=parts[parts.length-1]
+      const vertices=pool.attributes.position
+      const channel=new T.BufferAttribute(new Float32Array(vertices.count*2),2)
+      for(let j=0;j<vertices.count;j++)
+        channel.setXY(j,.5+vertices.getX(j)/3.15,vertices.getZ(j)+4*reach)
+      pool.setAttribute('channel',channel)
+      const drop=rise-(i===0?waterLevel:0)
+      box(0x87cce8,0,h-drop/2,z+.055,3.14,drop+.08,.18)
       for(let j=0;j<12;j++) {
         const x=-1.46+j*.265
-        ball(0xe5fbff,x,h-rise+.11,z+.22+.09*Math.sin(j),.19+.055*(j%3))
+        ball(0xe5fbff,x,h-drop+.11,z+.22+.09*Math.sin(j),.19+.055*(j%3))
       }
       for(const s of [-1,1]) {
-        // Stagger rounded blocks around the lip and the foot of the drop.
         const variation=Math.sin(i*4+s*2)
-        box(0xb6ac9e,s*1.92,h-.38,z-.16,.94,1.38,1.42,.15*s,.12*variation,.26)
-        box(0xcabda9,s*1.89,h-1.21,z+.38,1.03,.98,1.12,-.23*s,.08*s,.24)
-        box(0xa79f95,s*2.19,h-1.47,z+1,.73,.62,.81,.42*variation,.11,.19)
-        if(i<3)box(0xc4b9a9,s*1.96,h-.06,z-1.41,.89,.87+variation*.22,1.31,.18*s,.12*s,.26)
+        const start=parts.length
+        slot('rock_10',s*1.93,h-1.18,z-.16,.22*variation,3.35,1.8,2.45)
+        box(0xb6ac9e,s*1.92,h-.38,z-.16,.94,1.38,1.42,.15*s,.12*variation,.12)
+        mark('rock_10',start)
+        const foot=parts.length
+        slot('rock_08',s*1.89,h-drop-.12,z+.52,1.5+.32*s,2.6,1,.94)
+        slot('rock_08',s*2.18,h-drop-.14,z+1.24,.42*variation,1.43,.56,.73)
+        if(i<3)slot('rock_08',s*1.96,h-.38,z-1.41,1.55+.28*s,1.8+variation*.4,1,.89)
+        box(0xcabda9,s*1.89,h-drop+.35,z+.38,1.03,.98,1.12,-.23*s,.08*s,.13)
+        mark('rock_08',foot)
+        collision.circle(s*2.18,z+1.24,.46)
       }
     }
   })
   for (const pose of bridges) place(pose,()=>{
     const start=parts.length
-    slot('bridge',0,bridgeSize.entry,0,Math.PI/2,1,bridgeScale,bridgeScale)
+    slot('bridge',0,deck(0)-.483*1.35,0,0,1.35,bridgeScale,1.6)
     const {length,width,rail,post}=bridgeSize
     for(let i=-6;i<=6;i++) {
       const t = i*length/13, y = deck(t)
@@ -362,12 +369,6 @@ export function createVillage() {
       collision.circle(2.71,.8,.42)
       box(wood,-2.14,y+.48,2.64,.72,.96,.12)
       disc(wood,2.71,y+.53,.8,.42,1.06)
-      for(const [x,z,r] of [[1.57,2.92,.55],[.68,3.13,.37],[2.45,2.66,.39]]){
-        collision.circle(x,z,r)
-        const h=r>.5?.8:.48
-        disc(wood,x,y+h/2,z,.09,h)
-        disc(oak,x,y+h,z,r,.11)
-      }
     } else {
       const end=home?3:2.78
       box(stone,door,y+.075,end-.31,1.5,.15,.62)
@@ -400,7 +401,31 @@ export function createVillage() {
     mark(kind,start)
   }
   place(lots.cottage,()=>building('cottage',0))
-  place(lots.bakery,()=>building('bakery',0))
+  place(lots.bakery,()=>{
+    building('bakery',0)
+    for(const [x,z,yaw] of [[1.66,3.13,.18],[-3.65,1.15,-.6]]){
+      const start=parts.length
+      slot('cafe_set',x,.012,z,yaw,1.08)
+      for(const side of [-1,0,1]){
+        const u=x+.85*side*Math.cos(yaw),v=z-.85*side*Math.sin(yaw)
+        const r=side?.39:.55,h=side?.48:.79
+        collision.circle(u,v,r)
+        disc(wood,u,h/2,v,.09,h)
+        disc(oak,u,h,v,r,.11)
+      }
+      mark('cafe_set',start)
+    }
+  })
+  for(const [name,x,z] of [
+    ['pot_daisy',-3.25,7.8],['pot_pink',3.25,7.8],['pot_violet',-3.8,4.6],
+    ['pot_marigold',2.75,2.05],['pot_primrose',3.98,5.3],
+  ] as const){
+    slot(name,x,.063,z,x,1.4)
+    collision.circle(x,z,.38)
+    const start=parts.length
+    disc(oak,x,.25,z,.35,.39)
+    mark(name,start)
+  }
   place(lots.town_hall,()=>building('town_hall',upper))
   place([17,-14.65,-9],()=>{
     const start=parts.length
@@ -444,23 +469,28 @@ export function createVillage() {
     mark('slide',start)
   })
   place(playground.sandpit,()=>{
-    collision.box(0,0,3.1,2)
-    box(0x729ac1,0,.14,0,3.1,.28,2,0,0,.12)
-    box(sand,0,.26,0,2.8,.1,1.7)
+    const start=parts.length
+    slot('sandbox',0,0,0,0,.97)
+    collision.box(0,0,2.4,2.4)
+    box(0x729ac1,0,.14,0,2.4,.28,2.4,0,0,.12)
+    box(sand,0,.26,0,2.1,.1,2.1)
+    mark('sandbox',start)
   })
   place(playground.seesaw,()=>{
-    collision.box(0,0,3.1,.54)
+    const start=parts.length
+    slot('seesaw',0,0,0,0,1.17)
+    collision.box(0,0,3,.88)
     box(wood,0,.27,0,.44,.54,.55)
     box(roof,0,.64,0,3.1,.13,.46,0,.16)
+    mark('seesaw',start)
   })
   bench(playground.bench[0],playground.bench[1],rad(playground.bench[2]))
 
   function tree(x:number,z:number,y:number,index:number) {
     const start=parts.length
     const model=index%2?'orange_tree':'apple_tree'
-    const orange=model==='orange_tree'
-    const scale=(orange?1.22:.94)+.06*Math.cos(index*4)
-    slot(model,x,orange?y-.06*scale:y,z,index*2.4,scale)
+    const scale=1.22+.11*Math.cos(index*4)
+    slot(model,x,y,z,index*2.4,scale)
     collision.circle(x,z,.29)
     disc(wood,x,y+1,z,.29,2,.18)
     ball(0x619737,x,y+2.38,z,1.21)
@@ -470,15 +500,15 @@ export function createVillage() {
     mark(model,start)
   }
   const orchard:Point[] = [
-    [-18.5,-8],[-15,-6.2],[-11.7,-5.15],[-18.3,-3.1],[-18.65,2.65],[-17.6,6],
-    [-13.7,5.1],[-8.9,5.9],[-6.4,10.3],[-18.5,14.4],[-15.4,17.8],
+    [-18.5,-8],[-15.8,-5.3],[-11.35,-5.45],[-18.3,-3.1],[-18.65,2.65],[-19,5.9],
+    [-16.9,6.5],[-8.9,7.9],[-7.3,10.3],[-18.5,14.4],[-15.4,17.8],
     [4.3,12.4],[1.3,17.6],[13.9,16.6],[18,12],[18.5,2.8],
     [18,-5.8],[12.7,-6.6],[4,-8.6],[-1.5,-9.4],[-6.4,-1.9]
   ]
   const groves:Point[]=[
     [-24,6],[-21,10],[-23,15],[-19,19],[-14,22],[-5,23],[1,20],[6,23],
     [7.6,18],[18,22],[21,18],[24,12],[22,8.5],[23,1],[21,-3],
-    [-24,-8],[-19,-8.5],[-21,-3.6],[-16,-8.8],[-22,.5],
+    [-24,-8],[-21,-7.9],[-21,-3.6],[-16,-8.8],[-22,.5],
     [-5.7,-15],[-2.5,-19.1],[1.3,-11],[4.95,-13.7],[14.2,-16.2],
     [20,-9.6],[23.4,-12.5],[18.4,-17.8],[11.8,-21.9],[21,-20]
   ]
@@ -493,17 +523,29 @@ export function createVillage() {
     for(let i=0;i<3;i++) add(new T.ConeGeometry((1.55-i*.27)*k,2.5*k,10),[0x487f51,0x56955b,0x68a364][i],x,y+(2.15+i*.9)*k,z)
     mark('pine',start)
   }
-  for(const [x,z] of [[-23,-13.4],[-18,-12.4],[-9.35,-13.35],[-15.6,-14.35]]) {
+  for(const [x,z] of [[-23,-15.9],[-18,-15.3],[-10.2,-14.5]]) {
     const start=parts.length
-    slot('palm',x,.02,z,x*.65,1.22)
+    const y=beachHeight(x,z)
+    slot('palm',x,y,z,x*.65,1.22)
     collision.circle(x,z,.2)
-    disc(oak,x,1.5,z,.2,3,.12)
+    disc(oak,x,1.5+y,z,.2,3,.12)
     for(let i=0;i<7;i++) {
       const a=i*2*Math.PI/7
-      box(0x79ac44,x+.75*Math.cos(a),3,z-.75*Math.sin(a),2,.18,.55,a,-.26,.09)
+      box(0x79ac44,x+.75*Math.cos(a),3+y,z-.75*Math.sin(a),2,.18,.55,a,-.26,.09)
     }
     mark('palm',start)
   }
+  // The foot end points towards the water by the eastern palm.
+  place([-13.4,-17.65,208],()=>{
+    const start=parts.length
+    const y=beachHeight(-13.4,-17.65)-.012
+    slot('beach_lounger',0,y,0)
+    collision.box(0,0,.93,1.98)
+    box(oak,0,y+.34,0,.92,.12,1.99)
+    box(0xffefd2,0,y+.42,.36,.68,.06,1.18)
+    add(new T.BoxGeometry(.72,.09,1.05).rotateX(.79),0xffefd2,0,y+.76,-.52)
+    mark('beach_lounger',start)
+  })
   // Low planting and a picket fence frame the upper overlook.
   place([5.9,-11.9,14],()=>{
     const start=parts.length
@@ -576,6 +618,20 @@ export function createVillage() {
     [-4.4,12.9],[-5.1,13.2],[10.5,-6.6],[11.4,-6.5],[13.6,4],[15.1,4.2]]) {
     slot('flowers_01',x,terraceHeight(x,z),z,x*.83,.85)
   }
+  const wildflowers=['flowers_02','flowers_04','flowers_05','flowers_08'] as const
+  const meadow:Point[]=[
+    [-16.9,3.6],[-16.2,4.2],[6.4,-11.2],[6.8,-9.94],
+    [-17.8,-1.3],[-17.4,-.65],[-10.85,-4.35],[-10.5,-4.97],
+    [-16.84,4.25],[-6.7,1.42],[4.78,7.54],[5.19,8.05],
+    [13.04,-8.1],[14.35,-8.6],[15.6,-18.2],[14.47,-17.55],
+    [19.05,4.98],[19.55,5.48],[10.8,3.02],[9.94,2.67],
+    [11.97,-6.66],[11.32,-5.85],[13.92,4.43],[15.74,4.52],
+    [-5.84,13.3],[-4.6,13.75],[1.6,12.27],[.75,12.92],
+    [2.83,11.46],[3.7,11.03],[-4.36,9.66],[-5.28,8.7],
+    [-18.9,-7.88],[-19.4,-8.34],[6.21,-21.79],[20.9,-23.29],
+    [-10.68,3.83],[-9.72,4.13],[5.97,13.01],[4.32,14.34],
+  ]
+  meadow.forEach(([x,z],i)=>slot(wildflowers[i%4],x,terraceHeight(x,z),z,i*2.4,.72+.17*Math.sin(i)))
   function bake(geometry:T.BufferGeometry[]) {
     const mesh=new T.Mesh(mergeGeometries(geometry),new T.MeshStandardMaterial({vertexColors:true}))
     mesh.castShadow=mesh.receiveShadow=true

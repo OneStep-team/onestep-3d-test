@@ -4,6 +4,21 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { type Pose, playground } from './Terraces'
 
 export const models = {
+  sandbox:{label:'모래놀이대',focus:playground.sandpit,height:.42,span:4.6},
+  seesaw:{label:'시소',focus:playground.seesaw,height:.63,span:4.5},
+  cafe_set:{label:'빵집 테라스',focus:[14.3,2.7,-31],height:.72,span:5},
+  pot_daisy:{label:'데이지 화분',focus:[-3.25,7.8,0],height:.4,span:3},
+  pot_pink:{label:'분홍 화분',focus:[3.25,7.8,0],height:.4,span:3},
+  wood_stairs:{label:'나무 계단',focus:[9,-8.8,-23],height:1.65,span:10},
+  pot_violet:{label:'보라 화분',focus:[-3.8,4.6,0],height:.4,span:3},
+  pot_marigold:{label:'금잔화 화분',focus:[2.75,2.05,0],height:.4,span:3},
+  pot_primrose:{label:'앵초 화분',focus:[3.98,5.3,0],height:.4,span:3},
+  rock_08:{label:'폭포 물가 바위',focus:[-5,-11,-32],height:1,span:7},
+  rock_10:{label:'폭포 절벽 바위',focus:[-3,-14,-32],height:2,span:8},
+  flowers_02:{label:'들꽃 02',focus:[-16.9,3.6,0],height:.2,span:3},
+  flowers_04:{label:'들꽃 04',focus:[-16.2,4.2,0],height:.2,span:3},
+  flowers_05:{label:'들꽃 05',focus:[6.4,-11.2,0],height:3.4,span:3},
+  flowers_08:{label:'들꽃 08',focus:[6.8,-9.94,0],height:1.8,span:3},
   fountain: { label:'분수', focus:[0,5,0], height:1.16, span:6.6 },
   bridge: { label:'다리', focus:[8,5.5,-10], height:.6, span:7.5 },
   bench: { label:'벤치', focus:[-1.85,1.45,28], height:.6, span:4.5 },
@@ -11,14 +26,15 @@ export const models = {
   swing: { label:'그네', focus:playground.swing, height:1.3, span:6.2 },
   slide: { label:'미끄럼틀', focus:playground.slide, height:1.1, span:5.6 },
   cottage: { label:'주택', focus:[-12.2,11,36], height:2, span:7.8 },
-  bakery: { label:'빵집', focus:[14.5,-.7,-31], height:2, span:7.9 },
+  bakery: { label:'빵집', focus:[14.5,-.7,-31], height:1.8, span:10.4 },
   town_hall: { label:'마을회관', focus:[9.4,-16.55,-17], height:6.15, span:8.6 },
   apple_tree: { label:'사과나무', focus:[-15.4,17.8,-50], height:1.95, span:5.2 },
   orange_tree: { label:'오렌지나무', focus:[13.9,16.6,0], height:1.95, span:5.2 },
   bus_stop: { label:'정류장', focus:[17,-14.65,-9], height:4.5, span:7 },
   fence: { label:'울타리', focus:[5.9,-11.9,14], height:3.6, span:6 },
   pine: { label:'소나무', focus:[21,13,0], height:2, span:7 },
-  palm: { label:'야자수', focus:[-18,-12.4,150], height:1.5, span:7 },
+  beach_lounger:{label:'해변 선베드',focus:[-13.4,-17.65,-132],height:-.14,span:3.3},
+  palm: { label:'야자수', focus:[-18,-15.3,150], height:.88, span:7 },
   flowers_01: { label:'꽃', focus:[2.8,10.64,-54], height:.18, span:2.65 },
   flowers_07: { label:'분홍 꽃', focus:[-5.11,12.44,0], height:.2, span:3.4 },
   flowers_15: { label:'보라 꽃', focus:[4.83,14.03,-25], height:.22, span:3.5 },
@@ -36,7 +52,7 @@ export const names = Object.keys(models) as Model[]
 
 // Checkouts without local GLBs still run.
 const urls = import.meta.glob<string>(
-  '../../assets/blender_lab/han_glb/glb/{fountain,bridge,bench,streetlamp,swing,slide,bus_stop,fence,pine,palm,flowers_01_natural,flowers_07,flowers_15,foliage_06,foliage_08,foliage_12,foliage_17,rock_03,rock_12,cottage,bakery,town_hall,apple_tree,orange_tree}.glb',
+  '../../assets/blender_lab/han_glb/glb/{sandbox,seesaw,cafe_set,pot_daisy,pot_pink,wood_stairs,pot_violet,pot_marigold,pot_primrose,rock_08,rock_10,flowers_02,flowers_04,flowers_05,flowers_08,fountain,bridge,bench,streetlamp,swing,slide,bus_stop,fence,pine,palm,beach_lounger,flowers_01_natural,flowers_07,flowers_15,foliage_06,foliage_08,foliage_12,foliage_17,rock_03,rock_12,cottage,bakery,town_hall,apple_tree,orange_tree}.glb',
   {query:'?url', import:'default', eager:true},
 )
 
@@ -63,18 +79,48 @@ export function disposeMesh(root:T.Object3D) {
   textures.forEach(t=>{t.dispose();t.image?.close?.()})
 }
 
+// Keep the original UVs, vertex colours and maps when instancing the new props.
+function texturedInstances(root:T.Group,slots:Slot[]){
+  const group=new T.Group()
+  root.updateMatrixWorld()
+  root.traverse(o=>{
+    if(!(o instanceof T.Mesh))return
+    const mesh=new T.InstancedMesh(o.geometry,o.material,slots.length)
+    slots.forEach(({matrix},i)=>mesh.setMatrixAt(i,matrix.clone().multiply(o.matrixWorld)))
+    mesh.castShadow=mesh.receiveShadow=true
+    group.add(mesh)
+  })
+  return group
+}
+
+// The old terrace furniture shares the bakery's wood mesh. Remove those
+// triangles in village coordinates only, keeping the standalone GLB intact.
+function clearTerrace(root:T.Group){
+  root.traverse(o=>{
+    if(!(o instanceof T.Mesh)||o.material.name!=='Han_wood')return
+    const g=o.geometry, p=g.attributes.position, index=g.index
+    const kept:number[]=[]
+    for(let i=0;i<index.count;i+=3){
+      const tri=[index.getX(i),index.getX(i+1),index.getX(i+2)]
+      if(!tri.every(v=>p.getZ(v)>2.34 && p.getX(v)>.2 && p.getY(v)<1.2))kept.push(...tri)
+    }
+    g.setIndex(kept)
+  })
+}
+
 // Bake solid colors per vertex, retaining separate glossy and matte batches.
 export function batch(root:T.Group, name:Model, slots:Slot[]) {
   root.updateMatrixWorld(true)
   const groups=new Map<string,{parts:T.BufferGeometry[],source:T.MeshStandardMaterial}>()
-  const flowerBed=name==='flowers_07'||name==='flowers_15'
+  const flowerBed=name.startsWith('flowers_')&&name!=='flowers_01'
   root.traverse(o=>{
     if(!(o instanceof T.Mesh)) return
     const m=o.material
     if(flowerBed && m.name===name+'_AACC58') return
     if(!(m instanceof T.MeshStandardMaterial) || m.map || m.transparent || m.vertexColors)
       throw new Error('Unsupported material in '+name)
-    const key=[m.roughness,m.metalness,m.side].join('/')
+    const glass=m.name==='streetlamp_FFE49B'
+    const key=[glass,m.roughness,m.metalness,m.side].join('/')
     if(!groups.has(key)) groups.set(key,{parts:[],source:m})
     const g=o.geometry.clone().applyMatrix4(o.matrixWorld)
     if(flowerBed) g.translate(0,-.04,0)
@@ -88,6 +134,12 @@ export function batch(root:T.Group, name:Model, slots:Slot[]) {
   group.name=name
   for(const {source,parts} of groups.values()){
     const material=source.clone()
+    if(source.name==='streetlamp_FFE49B'){
+      material.emissive.setHex(0xffa31c)
+      material.emissiveIntensity=1.85
+      material.side=T.DoubleSide
+    }
+    if(name.startsWith('rock_')) material.flatShading=true
     material.vertexColors=true
     material.color.set(0xffffff)
     const mesh=new T.InstancedMesh(mergeGeometries(parts),material,slots.length)
@@ -96,7 +148,36 @@ export function batch(root:T.Group, name:Model, slots:Slot[]) {
     mesh.computeBoundingBox()
     group.add(mesh)
   }
+  if(name==='streetlamp')group.add(lanternGlow(slots))
   return group
+}
+
+// A single camera-facing glow pass for all lamps, depth-tested against the village.
+function lanternGlow(slots:Slot[]){
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      varying vec2 offset;
+      void main(){
+        vec4 center=modelViewMatrix*instanceMatrix*vec4(0.,1.94,0.,1.);
+        offset=position.xy*2.;
+        center.xy+=offset*.68;
+        center.z+=.19;
+        gl_Position=projectionMatrix*center;
+      }`,
+    fragmentShader:`
+      varying vec2 offset;
+      void main(){
+        float r=dot(offset,offset);
+        vec3 light=vec3(1.,.63,.13)*.56*exp(-5.*r)
+                  +vec3(1.,.92,.59)*1.35*exp(-57.*r);
+        gl_FragColor=vec4(light,1.-smoothstep(.5,1.,r));
+      }`,
+  })
+  const glow=new T.InstancedMesh(new T.PlaneGeometry(),material,slots.length)
+  slots.forEach(({matrix},i)=>glow.setMatrixAt(i,matrix))
+  glow.frustumCulled=false
+  return glow
 }
 
 export async function loadModels(slots:Slot[]) {
@@ -108,11 +189,17 @@ export async function loadModels(slots:Slot[]) {
     try {
       const {scene}=await loader.loadAsync(url)
       const placements=slots.filter(s=>s.name===name)
+      if(name==='bakery')clearTerrace(scene)
+      if(name.endsWith('_tree') || name==='cafe_set'||name==='bridge'||name==='wood_stairs'){
+        loaded.set(name,texturedInstances(scene,placements))
+        return
+      }
       // Single placements keep their imported materials and textures.
       if(placements.length===1 && name!=='bus_stop'){
         scene.applyMatrix4(placements[0].matrix)
         scene.traverse(o=>{
-          if(o instanceof T.Mesh) o.castShadow=o.receiveShadow=true
+          if(!(o instanceof T.Mesh))return
+          o.castShadow=o.receiveShadow=true
         })
         loaded.set(name,scene)
         return

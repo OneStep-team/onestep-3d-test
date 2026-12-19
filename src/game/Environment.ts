@@ -1,3 +1,4 @@
+import { waterLevel } from './Shore'
 import { hanWater } from './Water'
 import * as T from 'three'
 import { disposeMesh, type Model } from './Models'
@@ -9,13 +10,13 @@ export const scenery={
   river:{label:'강',focus:[4,0,4],height:.55,span:12},
   outlet:{label:'두 갈래 물길',focus:[-6.35,-9.35,-7],height:.7,span:12},
   estuary:{label:'모래사장 입구',focus:[-11.7,-13.3,12],height:.4,span:9.5},
-  beach:{label:'해변',focus:[-16.4,-15.95,155],height:.6,span:9.8},
+  beach:{label:'해변',focus:[-16.4,-15.8,155],height:.2,span:12.4},
 } satisfies Record<string,{label:string;focus:Pose;height:number;span:number}>
 export type ViewTarget=Model|keyof typeof scenery
 
 // Material patches run on the GPU. Imported geometry and the collision map stay fixed.
 type Time = {value:number}
-type Effect = { vertex?:string; fragment?:string; declarations?:string; attributes?:string; sampleMap?:boolean }
+type Effect = { vertex?:string; fragment?:string; declarations?:string; fragmentHeader?:string; attributes?:string; sampleMap?:boolean }
 
 function attach(material:T.MeshStandardMaterial, time:Time, key:string, fx:Effect) {
   material.customProgramCacheKey=()=>key
@@ -24,7 +25,7 @@ function attach(material:T.MeshStandardMaterial, time:Time, key:string, fx:Effec
     const header='uniform float uSeconds;\n'+(fx.declarations??'')+'\n'
     shader.vertexShader=header+(fx.attributes??'')+'\n'+shader.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\n'+(fx.vertex??''))
-    shader.fragmentShader=header+shader.fragmentShader
+    shader.fragmentShader=header+(fx.fragmentHeader??'')+'\n'+shader.fragmentShader
       .replace('#include <color_fragment>','#include <color_fragment>\n'+(fx.fragment??''))
     if(fx.sampleMap) shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','')
   }
@@ -47,7 +48,17 @@ const water:Effect={
     uniform sampler2D riverNormal;
     uniform bool hasSea;
     uniform sampler2D seaColor;
-    uniform sampler2D seaNormal;
+    uniform sampler2D seaNormal;`,
+  fragmentHeader:`
+    // Short, broken sun reflections. Fade subpixel crests in distant views.
+    float glitter(vec2 p,float t){
+      float wobble=sin(p.x*3.8+p.y*5.1+t*1.2)+.45*sin(p.x*9.7-p.y*4.6-t*2.);
+      float phase=p.y*30.+p.x*2.4+wobble*2.1-t*3.3;
+      float patches=sin(p.x*11.+p.y*8.2+t*1.6)+sin(p.x*4.2-p.y*13.-t*2.3)+.5*wobble;
+      float footprint=fwidth(phase);
+      float line=smoothstep(.82-min(.45,footprint*.18),1.,cos(phase));
+      return line*smoothstep(1.14,1.99,patches)/(1.+footprint*.75);
+    }
     void shoreSegment(vec2 p,vec2 a,vec2 b,inout float d){
       vec2 ab=b-a;
       vec2 v=p-a-ab*clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);
@@ -104,6 +115,8 @@ const water:Effect={
     }else{
       // Two overlapping advection phases avoid stretched ripples around bends.
       float sea=step(.5,vCurrent.z);
+      float sunlit=glitter(p,t)+.48*glitter(p*1.64+5.,-t*.85);
+      sunlit*=.74+.26*sin(p.x*1.6+p.y*.8+t*.57);
       float phase=fract(t*.32);
       vec2 flow=vCurrent.xy*.29;
       vec2 uv=vMapUv+vec2(.008*sin(p.y*5.+t*2.),.006*sin(p.x*7.-t*2.));
@@ -117,6 +130,8 @@ const water:Effect={
         float v=1.-abs(mod(along/8.,2.)-1.);
         float bank=vChannel.x-.5;
         float u=.45+.41*bank+.055*sin(4.9*v-2.)+.014*sin(along*3.-t);
+        float run=smoothstep(.15,1.,vPoint.y);
+        v+=run*.028*sin(9.*v+bank*6.-t*2.3);
         vec3 paint=texture2D(riverColor,vec2(u,v+.005*sin(p.x*6.+t))).rgb;
         vec2 st=vec2(bank,along*.21);
         vec2 aN=texture2D(riverNormal,fract(st+vec2(t*.012,-t*.07))).rg;
@@ -124,19 +139,24 @@ const water:Effect={
         float light=dot(aN+bN-1.,vec2(.16,.28));
         vec3 pool=mix(vec3(.065,.36,.51),vec3(.34,.71,.68),smoothstep(.24,.5,abs(bank)));
         diffuseColor.rgb=mix(pool,paint,.52)*(.84+.22*ripple+light);
-        diffuseColor.rgb+=.21*smoothstep(.46,.50,abs(bank));
+        diffuseColor.rgb+=.13*smoothstep(.46,.50,abs(bank));
+        float shore=-p.y-8.9-.31*sin(p.x*1.1)-max(0.,p.x+12.)*.62;
+        float shallows=(1.-smoothstep(.1,.5,vPoint.y))*smoothstep(-.23,1.28,shore+.05*sin(p.x*6.+t));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.61,.33),shallows*.94);
+        sunlit*=1.-shallows;
         // Use one world-space sample where the two ribbons meet under the falls.
         float fork=1.-smoothstep(1.55,2.75,length(p-vec2(-5.65,-9.65)));
         vec3 eddy=texture2D(riverColor,vec2(.45,.47)+(p+vec2(5.65,9.65))*.064+.01*sin(p.yx*5.+t)).rgb;
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.09,.36,.51),eddy,.52)*ripple,fork);
       }
       if(hasSea && sea>.5)diffuseColor.rgb=ocean(p,t);
+      totalEmissiveRadiance+=vec3(1.45,1.52,1.48)*sunlit*(.82+.36*sea);
       float drift=sin(p.x*1.7+p.y*2.6+t*.43)+sin(p.y*3.4-t*.72);
       float crest=sin(p.x*2.2+p.y*14.-t*2.8+1.7*drift);
       float flicker=sin(p.x*6.1-p.y*3.+t*1.5+drift*2.)+sin(p.y*2.+p.x*4.3-t);
       float glint=smoothstep(.90,1.,crest)*smoothstep(.74,1.7,flicker);
       float wave=sin(p.x*2.8+p.y*4.1-t*1.3+.65*drift);
-      diffuseColor.rgb+=vec3(.03,.043,.05)*wave+vec3(.36,.39,.40)*glint*(.57+sea*.43);
+      diffuseColor.rgb+=vec3(.03,.043,.05)*wave+vec3(.55,.59,.61)*glint*(.78+sea*.22);
     }
   `
 }
@@ -187,7 +207,7 @@ function spray(time:Time){
     const level=Math.floor(i/32)
     const [x,z]=world(falls,((i%32)/31-.5)*2.97,-level*reach+.62)
     const r=.019+.022*((i*17)%23)/23
-    mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(x,level*rise+.18,z))
+    mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(x,(level===0?waterLevel:level*rise)+.18,z))
     flight.setXYZW(i,(i*.618)%1,.46+.23*((i*11)%19)/19,.36+.48*((i*13)%17)/17,r)
   }
   return mesh

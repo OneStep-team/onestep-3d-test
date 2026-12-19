@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { waterLevel } from './Shore'
 import { falls, rise, reach } from './Terraces'
 const files=import.meta.glob<string>('../../assets/blender_lab/han_glb/glb/{waterfall,river,beach}.glb',
   {query:'?url',import:'default',eager:true})
@@ -43,8 +44,9 @@ export async function loadCascades(){
     const high=mesh.geometry.boundingBox.min.z<0
     for(const level of high?[1,3]:[0,2]){
       const sheet=mesh.clone()
-      sheet.scale.set(1.49,rise/1.3,1.02)
-      sheet.position.set(high?-.09:-.04,.045+level*rise-(high?1.1:-.2)*sheet.scale.y,
+      const base=level===0 ? waterLevel : level*rise
+      sheet.scale.set(1.49,((level+1)*rise-base)/1.3,1.02)
+      sheet.position.set(high?-.09:-.04,.025+base-(high?1.1:-.2)*sheet.scale.y,
         -level*reach-(high?-1.60:1.25)*sheet.scale.z)
       group.add(sheet)
     }
