@@ -1,7 +1,7 @@
-import { SIZE } from './Terrain'
+import { SIZE, unit } from './Terrain'
 import { flights, flightLength, stairs, terraces, world, type Point, type Pose } from './Terraces'
 
-export const radius = .35
+export const radius = .35 * unit
 export const spawn: Point = [-2,14]
 export const bridges: Pose[] = [[-5,-7,14],[3,-1.65,59],[8,5.5,-10]]
 // Deck spans local X, from -1.27 to +1.27. Rails run along Z = ±0.705.
@@ -26,6 +26,7 @@ const key=(x:number,z:number)=>x+z*(SIZE+2)
 
 export class Collision {
   private cells = new Map<number,Obstacle[]>()
+  private scale=1
   private pose:Pose=[0,0,0]
 
   constructor(){
@@ -40,15 +41,17 @@ export class Collision {
     })
   }
 
-  place(pose:Pose, build:()=>void) {
+  place(pose:Pose, build:()=>void, scale=1) {
+    const previousScale=this.scale
     const prev=this.pose
-    this.pose=[...world(prev,pose[0],pose[1]),prev[2]+pose[2]]
-    build()
-    this.pose=prev
+    this.pose=[...world(prev,pose[0]*this.scale,pose[1]*this.scale),prev[2]+pose[2]]
+    this.scale*=scale
+    try { build() } finally { this.pose=prev; this.scale=previousScale }
   }
 
   private insert(u:number,v:number,w:number,d:number,r:number,a:number,kind:Kind){
-    const [x,z]=world(this.pose,u,v)
+    const [x,z]=world(this.pose,u*this.scale,v*this.scale)
+    w*=this.scale; d*=this.scale; r*=this.scale
     a+=this.pose[2]*Math.PI/180
     const c=Math.cos(a),s=Math.sin(a)
     const obstacle={x,z,c,s,w,d,r,kind}

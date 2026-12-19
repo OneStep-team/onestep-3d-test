@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type { Model,Slot } from './Models'
 import type { Finish } from './Surfaces'
-import { SIZE } from './Terrain'
+import { SIZE, metresPerUnit } from './Terrain'
 import { terraces } from './Terraces'
 
 // Shared by the village and the standalone GLB viewer. Only the key casts shadows.
@@ -17,9 +17,10 @@ export function daylight(scene:T.Scene){
 
 export function villageLight(scene:T.Scene,renderer:T.WebGLRenderer){
   const sun=daylight(scene)
+  sun.position.multiplyScalar(metresPerUnit)
   sun.castShadow=true
   sun.shadow.mapSize.set(2048,2048)
-  Object.assign(sun.shadow.camera,{left:-38,right:38,top:38,bottom:-38,near:5,far:98})
+  Object.assign(sun.shadow.camera,{left:-49,right:49,top:49,bottom:-49,near:5,far:126})
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.normalBias=.027
   sun.shadow.bias=-.00009
@@ -29,11 +30,11 @@ export function villageLight(scene:T.Scene,renderer:T.WebGLRenderer){
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.shadowMap.autoUpdate=false
   renderer.shadowMap.needsUpdate=true
-  return {sun,haze:new T.Fog(0xdceef9,16,78)}
+  return {sun,haze:new T.Fog(0xdceef9,16*metresPerUnit,78*metresPerUnit)}
 }
 
 // Grade lit surfaces in linear light. Keep the overlay, collision mask and grid untouched.
-export function softenColors(root:T.Object3D){
+export function softenColors(root:T.Object3D, sight?: {value:number}){
   const seen=new Set<T.MeshStandardMaterial>()
   root.traverse(object=>{
     if(!(object instanceof T.Mesh))return
@@ -42,9 +43,24 @@ export function softenColors(root:T.Object3D){
     seen.add(material)
     const compile=material.onBeforeCompile
     const key=material.customProgramCacheKey()
-    material.customProgramCacheKey=()=>key+'-daylight'
+    material.customProgramCacheKey=()=>key+'-daylight'+(sight?'-sight':'')
     material.onBeforeCompile=function(shader,renderer){
       compile.call(this,shader,renderer)
+      if(sight){
+        shader.uniforms.uSight=sight
+        // Open a soft, dithered window only in foreground fragments covering
+        // the player. Depth and shadows elsewhere stay unchanged.
+        shader.fragmentShader='uniform float uSight;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+          #include <clipping_planes_fragment>
+          if (uSight > 0. && vViewPosition.z < uSight - .38) {
+            vec2 p = vViewPosition.xy * uSight / max(.05, vViewPosition.z);
+            p.y -= .30;
+            float edge = length(p / vec2(.94, 1.10));
+            float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+            if (edge < .76 + noise * .32) discard;
+          }
+        `)
+      }
       shader.fragmentShader=shader.fragmentShader.replace('#include <tonemapping_fragment>',`
         vec3 lit=gl_FragColor.rgb;
         float luminance=dot(lit,vec3(.2126,.7152,.0722));

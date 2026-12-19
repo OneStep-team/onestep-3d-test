@@ -214,7 +214,7 @@ function spray(time:Time){
   return mesh
 }
 
-export function createEnvironment(scene:T.Scene, river:T.MeshStandardMaterial, draw:()=>void){
+export function createEnvironment(scene:T.Object3D, river:T.MeshStandardMaterial, draw:()=>void){
   const time={value:0}
   // Replace only the static water sampling, retaining shadows, fog and color management.
   attach(river,time,'water',water)

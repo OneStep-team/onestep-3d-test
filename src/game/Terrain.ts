@@ -2,6 +2,10 @@ import * as THREE from 'three'
 import { sculpt, riverBed } from './Shore'
 
 export const SIZE = 52
+// The authored splines, water UVs and colliders stay in the 52-unit layout.
+export const MAP_METRES = 66
+export const metresPerUnit = MAP_METRES / SIZE
+export const unit = 1 / metresPerUnit
 const half = SIZE / 2
 
 export function createTerrain() {
@@ -47,15 +51,17 @@ export function createTerrain() {
   }
   const minor: number[] = []
   const major: number[] = []
-  for (let i = -half; i <= half; i++) {
+  const extent = MAP_METRES / 2
+  grid.scale.setScalar(unit)
+  for (let i = -extent; i <= extent; i++) {
     if (i === 0) continue
     const points = i % 5 ? minor : major
-    points.push(i, .01, -half, i, .01, half, -half, .01, i, half, .01, i)
+    points.push(i, .01, -extent, i, .01, extent, -extent, .01, i, extent, .01, i)
   }
   lines(minor, 0x527e41, .29)
   lines(major, 0x527e41, .62)
-  lines([-half, .01, 0, half, .01, 0], 0xc65a35, 1)
-  lines([0, .01, -half, 0, .01, half], 0x287794, 1)
+  lines([-extent, .01, 0, extent, .01, 0], 0xc65a35, 1)
+  lines([0, .01, -extent, 0, .01, extent], 0x287794, 1)
   const cursor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: .85 }))
   cursor.rotation.x = -Math.PI / 2
@@ -66,5 +72,5 @@ export function createTerrain() {
 }
 
 export function cellIndex(value: number) {
-  return THREE.MathUtils.clamp(Math.floor(value), -half, half - 1)
+  return THREE.MathUtils.clamp(Math.floor(value), -MAP_METRES/2, MAP_METRES/2 - 1)
 }

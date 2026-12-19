@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import { coast, type Point, type Pose, stairs, flights, flightLength, falls, rise, reach, terraces, terraceHeight, tread, world, playground } from './Terraces'
-import { SIZE } from './Terrain'
+import { SIZE, unit } from './Terrain'
 import { Collision, bridges, bridgeSize, bridgeScale, deck, local } from './Collision'
 import type { Finish } from './Surfaces'
 import type { Model, Slot } from './Models'
@@ -19,6 +19,10 @@ export const lots:Record<'cottage'|'bakery'|'town_hall',Pose>={
   cottage:[-12.2,11,36], bakery:[14.5,-.7,-31], town_hall:[9.4,-16.55,-17],
 }
 
+export function lotPoint(pose:Pose,u:number,v:number) {
+  return world(pose,u*unit,v*unit)
+}
+
 // Keep the player at deck, tread and terrace height during layout testing.
 export function surface(x: number, z: number) {
   const [side,run] = local(x,z,stairs)
@@ -26,18 +30,18 @@ export function surface(x: number, z: number) {
   if(Math.abs(side)<=1.29 && step!==undefined) return step
   const hill=terraceHeight(x,z)
   if(x<0 && z>9){
-    const [u,v]=local(x,z,lots.cottage)
-    if(Math.abs(u-.74)<.75 && v>=2.2 && v<=3) return v>2.7?.15:.30
+    const [u,v]=local(x,z,lots.cottage).map(value=>value/unit)
+    if(Math.abs(u-.74)<.75 && v>=2.2 && v<=3) return v>2.7?.15*unit:.30*unit
   }
   if(hill===2*rise){
-    const [u,v]=local(x,z,lots.town_hall)
-    if(Math.abs(u)<.77 && v>=2.2 && v<=2.78) return hill+(v>2.43?.15:.30)
+    const [u,v]=local(x,z,lots.town_hall).map(value=>value/unit)
+    if(Math.abs(u)<.77 && v>=2.2 && v<=2.78) return hill+(v>2.43?.15*unit:.30*unit)
   }
   if(hill) return hill
   if(x>10 && z>0){
-    const [u,v]=local(x,z,lots.bakery)
-    if(Math.abs(u)<.62 && v>=1.52 && v<=1.92) return .11
-    if(Math.abs(u+.2)<.48 && v>1.92 && v<3.58) return .075
+    const [u,v]=local(x,z,lots.bakery).map(value=>value/unit)
+    if(Math.abs(u)<.62 && v>=1.52 && v<=1.92) return .11*unit
+    if(Math.abs(u+.2)<.48 && v>1.92 && v<3.58) return .075*unit
   }
   for (const pose of bridges) {
     const [along,across] = local(x,z,pose)
@@ -71,13 +75,20 @@ export function createVillage() {
     placeholders.get(name)!.push(...parts.slice(start))
   }
   // Rotate whole lots before merging so doors, roofs and props stay aligned.
-  function place([x,z,angle]:Pose, build:()=>void) {
-    const start = parts.length
-    const first=slots.length
-    collision.place([x,z,angle],build)
-    for(let i=start;i<parts.length;i++) parts[i].rotateY(rad(angle)).translate(x,0,z)
-    const transform=new T.Matrix4().makeRotationY(rad(angle)).setPosition(x,0,z)
+  function place([x,z,angle]:Pose, build:()=>void, scale=1, base=0) {
+    const start=parts.length, first=slots.length
+    collision.place([x,z,angle],build,scale)
+    const transform=new T.Matrix4().makeRotationY(rad(angle))
+      .scale(new T.Vector3(scale,scale,scale)).setPosition(x,base*(1-scale),z)
+    for(let i=start;i<parts.length;i++) parts[i].applyMatrix4(transform)
     for(let i=first;i<slots.length;i++) slots[i].matrix.premultiply(transform)
+  }
+  // Widen the land between anchors without enlarging furniture or buildings.
+  function fixed(pose:Pose, build:()=>void, base=0) {
+    place(pose,build,unit,base)
+  }
+  function around(x:number,y:number,z:number,build:()=>void) {
+    fixed([x*(1-unit),z*(1-unit),0],build,y)
   }
   function add(shape: T.BufferGeometry, color: number, x: number,y: number,z: number,
     yaw = 0, roll = 0) {
@@ -183,12 +194,12 @@ export function createVillage() {
 
   // South entrance, west playground, riverside lanes and bakery approach.
   strip([[-10,26],[-8,20],[-5,17],[-2,14],[-.7,11],[0,7]],3,pathTint,.008)
-  strip([world(lots.cottage,.76,2.92),world(lots.cottage,.76,3.75),[-7.4,14.85],[-5.7,15.35],[-3.5,15.3]],1.65,pathTint,.009)
+  strip([lotPoint(lots.cottage,.76,2.92),lotPoint(lots.cottage,.76,3.75),[-7.4,14.85],[-5.7,15.35],[-3.5,15.3]],1.65,pathTint,.009)
   strip([[-2,5],[-6.7,4.4],[-8.3,1],[-8,-4],[-9,-6],[-11.6,-7.8],[-13.1,-10.4],[-15.3,-12.4]],2.15,pathTint,.011)
   strip([[-9,-6],[-5,-7],[-2,-7.6],[1,-6.8],[4.5,-4.7],[8,-5.4]],2.1,pathTint,.012)
   strip([[.8,2],[3,-1.65],[5,-4.7]],2.35,pathTint,.014)
   strip([[3,4.7],[8,5.5],[12,5.7],[16,6.8],[21,7],[26,5]],2.5,pathTint,.015)
-  strip([world(lots.bakery,0,1.86),world(lots.bakery,-.28,3.45),[12,3.8],[11.8,5.8]],1.65,pathTint,.016)
+  strip([lotPoint(lots.bakery,0,1.86),lotPoint(lots.bakery,-.28,3.45),[12,3.8],[11.8,5.8]],1.65,pathTint,.016)
   collision.circle(-5.65,-9.65,1.78)
   strip(river,3.45,water,waterLevel)
   box(water,15,-1.08,edge+.012,3.35,.84,.06)
@@ -297,36 +308,42 @@ export function createVillage() {
   disc(0xc5aa8c,0,.025,5,5.15,.05)
   disc(stone,0,.05,5,4.94,.025)
   finishes.set(parts[parts.length-1],'square')
-  const fountainStart=parts.length
-  slot('fountain',0,.0625,5)
-  collision.circle(0,5,fountainRadius)
-  disc(cream,0,.235,5,fountainRadius,.36)
-  disc(water,0,.42,5,1.37,.045)
-  disc(cream,0,.78,5,.41,.77,.24)
-  disc(cream,0,1.18,5,.38,.25,.86)
-  disc(water,0,1.32,5,.76,.05)
-  disc(0x9edff2,0,1.63,5,.09,.67,.045)
-  ball(0xb5eaff,0,1.96,5,.11)
-  mark('fountain',fountainStart)
+  around(0,.0625,5,()=>{
+    const fountainStart=parts.length
+    slot('fountain',0,.0625,5)
+    collision.circle(0,5,fountainRadius)
+    disc(cream,0,.235,5,fountainRadius,.36)
+    disc(water,0,.42,5,1.37,.045)
+    disc(cream,0,.78,5,.41,.77,.24)
+    disc(cream,0,1.18,5,.38,.25,.86)
+    disc(water,0,1.32,5,.76,.05)
+    disc(0x9edff2,0,1.63,5,.09,.67,.045)
+    ball(0xb5eaff,0,1.96,5,.11)
+    mark('fountain',fountainStart)
+  })
   function bench(x:number,z:number,angle:number) {
-    const start=parts.length
-    slot('bench',x,surface(x,z),z,angle)
-    collision.box(x-.044*Math.sin(angle),z-.044*Math.cos(angle),1.85,.76,angle)
-    box(oak,x,.45,z,1.95,.16,.62,angle)
-    box(wood,x-.27*Math.sin(angle),.83,z-.27*Math.cos(angle),1.95,.52,.12,angle)
-    for(const s of [-.72,.72]) box(wood,x+s*Math.cos(angle),.21,z-s*Math.sin(angle),.14,.42,.51,angle)
-    mark('bench',start)
+    around(x,surface(x,z),z,()=>{
+      const start=parts.length
+      slot('bench',x,surface(x,z),z,angle)
+      collision.box(x-.044*Math.sin(angle),z-.044*Math.cos(angle),1.85,.76,angle)
+      box(oak,x,.45,z,1.95,.16,.62,angle)
+      box(wood,x-.27*Math.sin(angle),.83,z-.27*Math.cos(angle),1.95,.52,.12,angle)
+      for(const s of [-.72,.72]) box(wood,x+s*Math.cos(angle),.21,z-s*Math.sin(angle),.14,.42,.51,angle)
+      mark('bench',start)
+    })
   }
   for(const a of [-1.12,.48,1.98,-2.68]) {
     bench(-4*Math.sin(a),5-4*Math.cos(a),a)
     const x=-4.75*Math.sin(a+.28),z=5-4.75*Math.cos(a+.28)
-    const start=parts.length
-    slot('streetlamp',x,surface(x,z),z,a)
-    collision.circle(x,z,.2)
-    disc(0x594d43,x,1,z,.075,2)
-    box(0xffedab,x,2.14,z,.31,.45,.31)
-    add(new T.ConeGeometry(.35,.28,4),0x594d43,x,2.5,z)
-    mark('streetlamp',start)
+    around(x,surface(x,z),z,()=>{
+      const start=parts.length
+      slot('streetlamp',x,surface(x,z),z,a)
+      collision.circle(x,z,.2)
+      disc(0x594d43,x,1,z,.075,2)
+      box(0xffedab,x,2.14,z,.31,.45,.31)
+      add(new T.ConeGeometry(.35,.28,4),0x594d43,x,2.5,z)
+      mark('streetlamp',start)
+    })
   }
 
   // Dimensions are in each GLB's local coordinates. Keep the entrance clear
@@ -400,8 +417,8 @@ export function createVillage() {
     }
     mark(kind,start)
   }
-  place(lots.cottage,()=>building('cottage',0))
-  place(lots.bakery,()=>{
+  fixed(lots.cottage,()=>building('cottage',0))
+  fixed(lots.bakery,()=>{
     building('bakery',0)
     for(const [x,z,yaw] of [[1.66,3.13,.18],[-3.65,1.15,-.6]]){
       const start=parts.length
@@ -420,14 +437,16 @@ export function createVillage() {
     ['pot_daisy',-3.25,7.8],['pot_pink',3.25,7.8],['pot_violet',-3.8,4.6],
     ['pot_marigold',2.75,2.05],['pot_primrose',3.98,5.3],
   ] as const){
-    slot(name,x,.063,z,x,1.4)
-    collision.circle(x,z,.38)
-    const start=parts.length
-    disc(oak,x,.25,z,.35,.39)
-    mark(name,start)
+    around(x,.063,z,()=>{
+      slot(name,x,.063,z,x,1.4)
+      collision.circle(x,z,.38)
+      const start=parts.length
+      disc(oak,x,.25,z,.35,.39)
+      mark(name,start)
+    })
   }
-  place(lots.town_hall,()=>building('town_hall',upper))
-  place([17,-14.65,-9],()=>{
+  fixed(lots.town_hall,()=>building('town_hall',upper),upper)
+  fixed([17,-14.65,-9],()=>{
     const start=parts.length
     // Align the paving with the road, keeping the sign and bin outside the shelter.
     slot('bus_stop',0,upper-.11,0)
@@ -441,9 +460,9 @@ export function createVillage() {
     box(oak,0,upper+.52,-.07,3.2,.2,.6)
     box(0x74989e,0,upper+1.1,-.63,3.4,1.95,.1)
     mark('bus_stop',start)
-  })
+  },upper)
   // Playground equipment opens onto the curved approach from the plaza.
-  place(playground.swing,()=>{
+  fixed(playground.swing,()=>{
     const start=parts.length
     slot('swing',0,0,0)
     collision.box(0,0,3.55,1.79)
@@ -457,7 +476,7 @@ export function createVillage() {
     }
     mark('swing',start)
   })
-  place(playground.slide,()=>{
+  fixed(playground.slide,()=>{
     const start=parts.length
     // Centre the offset ladder and chute along the diagonal play lane.
     slot('slide',-.15,0,0,-Math.PI/2,.83)
@@ -468,7 +487,7 @@ export function createVillage() {
     for(let i=1;i<=5;i++) box(0x498aac,1.4,.36*i,0,.12,.1,.98)
     mark('slide',start)
   })
-  place(playground.sandpit,()=>{
+  fixed(playground.sandpit,()=>{
     const start=parts.length
     slot('sandbox',0,0,0,0,.97)
     collision.box(0,0,2.4,2.4)
@@ -476,7 +495,7 @@ export function createVillage() {
     box(sand,0,.26,0,2.1,.1,2.1)
     mark('sandbox',start)
   })
-  place(playground.seesaw,()=>{
+  fixed(playground.seesaw,()=>{
     const start=parts.length
     slot('seesaw',0,0,0,0,1.17)
     collision.box(0,0,3,.88)
@@ -487,17 +506,19 @@ export function createVillage() {
   bench(playground.bench[0],playground.bench[1],rad(playground.bench[2]))
 
   function tree(x:number,z:number,y:number,index:number) {
-    const start=parts.length
-    const model=index%2?'orange_tree':'apple_tree'
-    const scale=1.22+.11*Math.cos(index*4)
-    slot(model,x,y,z,index*2.4,scale)
-    collision.circle(x,z,.29)
-    disc(wood,x,y+1,z,.29,2,.18)
-    ball(0x619737,x,y+2.38,z,1.21)
-    ball(leaf,x-.39,y+2.91,z+.2,.89)
-    ball(0x91bf41,x+.52,y+2.56,z+.38,.79)
-    for(const a of [-1,.2,1.4]) ball(index%2?0xff9631:0xe85638,x+Math.sin(a)*1.09,y+2.27+.24*a,z+Math.cos(a)*1.09,.21)
-    mark(model,start)
+    around(x,y,z,()=>{
+      const start=parts.length
+      const model=index%2?'orange_tree':'apple_tree'
+      const scale=1.22+.11*Math.cos(index*4)
+      slot(model,x,y,z,index*2.4,scale)
+      collision.circle(x,z,.29)
+      disc(wood,x,y+1,z,.29,2,.18)
+      ball(0x619737,x,y+2.38,z,1.21)
+      ball(leaf,x-.39,y+2.91,z+.2,.89)
+      ball(0x91bf41,x+.52,y+2.56,z+.38,.79)
+      for(const a of [-1,.2,1.4]) ball(index%2?0xff9631:0xe85638,x+Math.sin(a)*1.09,y+2.27+.24*a,z+Math.cos(a)*1.09,.21)
+      mark(model,start)
+    })
   }
   const orchard:Point[] = [
     [-18.5,-8],[-15.8,-5.3],[-11.35,-5.45],[-18.3,-3.1],[-18.65,2.65],[-19,5.9],
@@ -516,24 +537,28 @@ export function createVillage() {
   for(const [x,z,k] of [[10.7,-24.7,.73],[16.7,-24.1,1.18],[22,-22.8,.9],
     [24.2,-21,.69],[24,-17,1],[15,-20.7,.85],[6,-18.5,.88],[-24,-3.8,.83],[-23,20,1],[23,21,.8],[21,13,1]]) {
     const y=terraceHeight(x,z)
-    const start=parts.length
-    slot('pine',x,y,z,x*.57,1.45*k)
-    collision.circle(x,z,.25*k)
-    disc(wood,x,y+.8*k,z,.25*k,1.6*k,.15*k)
-    for(let i=0;i<3;i++) add(new T.ConeGeometry((1.55-i*.27)*k,2.5*k,10),[0x487f51,0x56955b,0x68a364][i],x,y+(2.15+i*.9)*k,z)
-    mark('pine',start)
+    around(x,y,z,()=>{
+      const start=parts.length
+      slot('pine',x,y,z,x*.57,1.45*k)
+      collision.circle(x,z,.25*k)
+      disc(wood,x,y+.8*k,z,.25*k,1.6*k,.15*k)
+      for(let i=0;i<3;i++) add(new T.ConeGeometry((1.55-i*.27)*k,2.5*k,10),[0x487f51,0x56955b,0x68a364][i],x,y+(2.15+i*.9)*k,z)
+      mark('pine',start)
+    })
   }
   for(const [x,z] of [[-23,-15.9],[-18,-15.3],[-10.2,-14.5]]) {
     const start=parts.length
     const y=beachHeight(x,z)
-    slot('palm',x,y,z,x*.65,1.22)
-    collision.circle(x,z,.2)
-    disc(oak,x,1.5+y,z,.2,3,.12)
-    for(let i=0;i<7;i++) {
-      const a=i*2*Math.PI/7
-      box(0x79ac44,x+.75*Math.cos(a),3+y,z-.75*Math.sin(a),2,.18,.55,a,-.26,.09)
-    }
-    mark('palm',start)
+    around(x,y,z,()=>{
+      slot('palm',x,y,z,x*.65,1.22)
+      collision.circle(x,z,.2)
+      disc(oak,x,1.5+y,z,.2,3,.12)
+      for(let i=0;i<7;i++) {
+        const a=i*2*Math.PI/7
+        box(0x79ac44,x+.75*Math.cos(a),3+y,z-.75*Math.sin(a),2,.18,.55,a,-.26,.09)
+      }
+      mark('palm',start)
+    })
   }
   // The foot end points towards the water by the eastern palm.
   place([-13.4,-17.65,208],()=>{
